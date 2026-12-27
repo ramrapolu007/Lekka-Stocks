@@ -7,5 +7,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          UA="Mozilla/5.0 (compatible; Lekka/1.0)"
-          for u in "https://www.nseindia.com/api/fiidiiTradeReact" "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv"; do echo "== $u"; curl -sL -m 25 -A "$UA" -H "Accept: */*" -w '\n%{http_code}\n' "$u" | tail -c 600; done
+          UA="Lekka/1.0 (+https://github.com/ramrapolu007/Lekka-Stocks)"
+          curl -s -A "$UA" https://www.quantsapp.com/robots.txt | head -30
+          curl -sL -m 25 -A "$UA" -w '\nSTATUS %{http_code} %{size_download}\n' https://www.quantsapp.com/fii-dii -o p.html
+          python3 - <<'P'
+          import re
+          s=open('p.html').read();i=s.find('24 Dec 2026</')
+          print(len(s), s.count('<table'));
+          for m in list(re.finditer(r'2[34] Dec 2026',s))[:12]:print(m.start(),repr(s[m.start()-60:m.start()+60]))
+          t=s.find('<table');
+          for m in re.finditer(r'<table.*?</table>',s,re.S):
+              x=m.group(0)
+              if 'Dec 2026' in x:print(x[:1800]);break
+          P
+          for q in RELIANCE; do curl -s -o /dev/null -m 20 -A "$UA" -w 'groww %{http_code}\n' https://groww.in/fii-dii-data; done
