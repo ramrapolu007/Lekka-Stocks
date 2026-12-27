@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lekka: share markets in simple words</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Share prices, newspaper headlines and honest computer guesses for the next 5 days, in simple English.">
+<meta name="theme-color" content="#ffc629">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#news">Skip to news</a>
+
+<header class="bar" id="bar">
+  <a class="logo" href="#top" aria-label="Lekka, back to top"><b>Lekka</b><span lang="te">లెక్క</span></a>
+  <nav aria-label="Main">
+    <a href="#moves">Up and down</a><a href="#news">News</a><a href="#next">Next 5 days</a><a href="#score">Score</a><a href="#ask">Ask</a>
+  </nav>
+  <button class="find" id="openfind" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Find a company</span>
+  </button>
+  <button class="bell" id="bell" type="button" aria-expanded="false" aria-controls="alerts" aria-label="Important updates">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6.2 6.2 0 0 0-6.2 6.2c0 5.3-2.3 6.8-2.3 6.8h17s-2.3-1.5-2.3-6.8A6.2 6.2 0 0 0 12 3Z"/><path d="M9.7 19.5a2.5 2.5 0 0 0 4.6 0"/></svg><b id="bellno" hidden></b>
+  </button>
+  <section class="alerts" id="alerts" aria-label="Important updates" hidden>
+    <h2>Important updates</h2>
+    <ul id="alertlist"></ul>
+    <p class="why" id="alertwhy">The bell rings only for big things: a company moving 3% or more, a whole market moving 1% or more, a price leaving its expected range, or strong news.</p>
+  </section>
+  <div class="toast" id="toast" role="status" hidden></div>
+</header>
+
+<main id="top">
+  <!-- The abacus: stays on screen while the story slides past it -->
+  <section class="stage" id="stage" aria-label="Today in the market">
+    <div class="pin" id="pin">
+      <div class="board scroll" id="board" tabindex="0" aria-label="Markets of the world"></div>
+      <div class="hero" id="hero">
+        <h1 id="headline">Reading the market…</h1>
+        <p class="lead" id="lead">Every bead is one company. Beads on the right went up. Beads on the left went down.</p>
+      </div>
+      <canvas id="abacus" role="img" aria-label="An abacus. Each bead is a company. The same numbers are in the lists below."></canvas>
+      <div class="switch" id="market" role="group" aria-label="Country">
+        <button type="button" data-m="IN" aria-pressed="true">India</button><button type="button" data-m="US" aria-pressed="false">America</button>
+      </div>
+      <div class="beadtip" id="beadtip" hidden></div>
+      <article class="slide" data-step="1" data-side="right" id="s-month"></article>
+      <article class="slide" data-step="2" data-side="left" id="s-year"></article>
+      <article class="slide" data-step="3" data-side="right" id="s-lean"></article>
+      <p class="status" id="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="moves" id="moves">
+    <div class="movehead">
+      <h2>Who went up, who went down</h2>
+      <div class="switch" id="period" role="group" aria-label="Time">
+        <button type="button" data-p="day" aria-pressed="true">1 day</button><button type="button" data-p="week" aria-pressed="false">1 week</button><button type="button" data-p="month" aria-pressed="false">1 month</button><button type="button" data-p="year" aria-pressed="false">1 year</button>
+      </div>
+    </div>
+    <div class="split">
+      <div class="half up" data-from="left"><h3 id="uphead">Went up</h3><ol id="uplist"></ol></div>
+      <div class="half down" data-from="right"><h3 id="downhead">Went down</h3><ol id="downlist"></ol></div>
+    </div>
+  </section>
+
+  <section class="earn wide" id="earn" hidden>
+    <h2 data-from="left">Is the company earning more, or less?</h2>
+    <p class="lead" data-from="right">A price can jump for no reason. Profit is slower and more honest. This is the profit of the last full year, next to the year before. Selling a part of the business once can also make profit jump, so look at more than one year.</p>
+    <div class="earncols" id="earncols"></div>
+  </section>
+
+  <section class="news" id="news">
+    <div class="wide">
+      <div class="newshead">
+        <h2 id="newstitle" data-from="left">News</h2>
+        <div class="tools" data-from="right">
+          <div class="switch" id="when" role="group" aria-label="How new"><button type="button" data-w="hour" aria-pressed="false">Last hour</button><button type="button" data-w="day" aria-pressed="false">Last 24 hours</button><button type="button" data-w="all" aria-pressed="true">All</button></div>
+          <div class="switch" id="tone" role="group" aria-label="Kind of news"><button type="button" data-t="" aria-pressed="true">Any</button><button type="button" data-t="good" aria-pressed="false">Good</button><button type="button" data-t="bad" aria-pressed="false">Bad</button></div>
+        </div>
+      </div>
+      <div class="stories" id="stories"></div>
+      <button class="more" id="morenews" type="button" hidden>Show more news</button>
+      <details class="feeds" id="feeds"><summary id="feedsum">Where the news comes from</summary><ul id="feedlist"></ul></details>
+    </div>
+  </section>
+
+  <section class="next" id="next">
+    <div class="wide">
+      <h2 data-from="left">The next 5 trading days</h2>
+      <p class="lead" id="nextlead" data-from="right"></p>
+      <div class="tools"><div class="switch" id="sortnext" role="group" aria-label="Which companies first">
+        <button type="button" data-s="better" aria-pressed="true">Likely stronger</button><button type="button" data-s="worse" aria-pressed="false">Likely weaker</button><button type="button" data-s="calm" aria-pressed="false">Calmest</button><button type="button" data-s="jumpy" aria-pressed="false">Jumpiest</button>
+      </div></div>
+      <ol class="guesses" id="guesses"></ol>
+      <button class="more" id="moreguess" type="button">Show all companies</button>
+      <p class="fine">These are guesses made by a computer from old prices. They are not advice to buy or sell.</p>
+    </div>
+  </section>
+
+  <section class="score" id="score">
+    <div class="wide" id="scorebody"><h2>How often is the computer right?</h2><p class="lead">Loading the score…</p></div>
+  </section>
+
+  <section class="ask" id="ask">
+    <div class="wide askgrid">
+      <div data-from="left">
+        <h2>Ask Lekka</h2>
+        <p class="lead">Ask in simple words. Lekka looks in its own prices, scores and headlines first, then answers and shows where it looked.</p>
+        <div class="tries" id="tries"></div>
+      </div>
+      <div class="askbox" data-from="right">
+        <div id="answers" aria-live="polite"></div>
+        <form id="askform"><label class="hide" for="askq">Your question</label><input id="askq" maxlength="300" autocomplete="off" placeholder="Which companies went up this month?"><button type="submit">Ask</button></form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wide">
+    <p class="logo big"><b>Lekka</b><span lang="te">లెక్క</span></p>
+    <p>Lekka means “the sum” in Telugu. It counts for you. You decide.</p>
+    <p>Share prices can fall and you can lose money. Nothing here is advice to buy or sell. Before you put in money, talk to an adviser who is registered with SEBI (India) or the SEC (USA).</p>
+    <p>Prices and profits: Yahoo Finance and free NSE day files. Headlines belong to the newspapers and open on their own websites.</p>
+  </div>
+</footer>
+
+<dialog class="finder" id="finder" aria-label="Find a company">
+  <form method="dialog"><label for="findq">Company name</label>
+    <div class="findrow"><input id="findq" type="search" autocomplete="off" placeholder="Tata, Reliance, Apple…" role="combobox" aria-expanded="false" aria-controls="found"><button value="x">Close</button></div></form>
+  <ul id="found" role="listbox" aria-label="Companies found"></ul>
+</dialog>
+<dialog class="sheet" id="sheet" aria-label="Company"><div id="sheetbody"></div></dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

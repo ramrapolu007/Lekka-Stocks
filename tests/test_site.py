@@ -1,0 +1,126 @@
+import json
+import time
+
+import httpx
+import pytest
+from fakes import FakeYahoo, series
+from fastapi.testclient import TestClient
+
+from lekka import facts, history, learn, rag
+from lekka.news import News, make_item
+from lekka.server import app, check_prices, visits
+from lekka.state import State
+from lekka.universe import INDEX_OF, STOCKS
+from lekka.yahoo import Yahoo
+
+
+@pytest.fixture(scope="module")
+def site():
+    history.FOLDER.mkdir(parents=True, exist_ok=True)
+    prices = {s: series(i + 100, 900) for i, s in enumerate(list(STOCKS)[:30])}
+    prices[INDEX_OF["IN"]] = series(1, 900)
+    for s, d in prices.items():
+        d.to_csv(history._file(s), index_label="date")
+    learn.study(prices, say=lambda *_: None)
+    fake = FakeYahoo()
+    y = Yahoo(httpx.AsyncClient(transport=httpx.MockTransport(fake)), tries=1)
+    st = State(y, News(httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))))
+    st.news.items = {x["id"]: x for x in [make_item("Reliance profit jumps", "https://a.in/1", "Mint", "Newspaper", time.time() - 50)]}
+    st.news._tidy()
+    app.state.st, app.state.quiet = st, True
+    with TestClient(app) as c:
+        c.st, c.fake = st, fake
+        yield c
+
+
+def test_pages_open(site):
+    o = site.get("/api/overview.json").json()
+    assert o["live"] is True and len(o["stocks"]) == 30 and o["score"]["range"] > 70
+    assert site.get("/api/news.json").json()["stories"][0]["symbols"] == ["RELIANCE.NS"]
+    assert site.get("/api/report.json").json()["exam"]["range"]["right"] > 70
+    r = site.get("/")
+    assert "Lekka" in r.text and "script-src" not in r.headers["content-security-policy"] and "default-src 'self'" in r.headers["content-security-policy"]
+    assert "font-src 'self'" in r.headers["content-security-policy"] and site.get("/fonts/anek.woff2").status_code == 200
+    d = site.get("/api/stock/TCS.NS.json").json()
+    assert len(d["days"]) == len(d["closes"]) and d["guess"]["low"] < d["guess"]["high"] and len(d["story"]) >= 4
+
+
+def test_symbol_with_and_sign(site):
+    assert site.get("/api/stock/M%26M.NS.json").json()["name"] == "Mahindra"
+
+
+def test_any_company_in_the_world_gets_a_page_and_a_guess(site):
+    assert any(x["symbol"] == "ZOHO.NS" for x in site.get("/api/search?q=zoho").json())
+    d = site.get("/api/stock/ZOHO.NS.json").json()
+    assert d["name"] == "ZOHO.NS Limited" and d["guess"]["low"] < d["guess"]["high"] and d["years"][-1]["year"] == "2026"
+    assert site.get("/api/stock/NOPE.json").status_code == 404
+    assert site.get("/api/stock/..%2f..%2fetc.json").status_code in (400, 404)
+    assert site.get("/api/stock/<script>.json").status_code in (400, 404)
+
+
+def test_newest_price_wins_and_only_changes_are_sent(site):
+    st = site.st
+    now = int(time.time()) + 100
+    n, _ = st.news_since(0)
+    assert st.set_quote("TCS.NS", {"price": 3000.0, "pct": 1.5, "time": now})
+    assert not st.set_quote("TCS.NS", {"price": 1.0, "pct": 9, "time": now - 50})
+    assert not st.set_quote("TCS.NS", {"price": 3000.0, "pct": 1.5, "time": now + 1})
+    n2, rows = st.news_since(n)
+    assert [r["s"] for r in rows] == ["TCS.NS"] and rows[0]["p"] == 3000.0
+    assert st.news_since(n2)[1] == []
+    row = next(r for r in site.get("/api/overview.json").json()["stocks"] if r["symbol"] == "TCS.NS")
+    assert row["price"] == 3000.0 and row["day"] == 1.5
+
+
+async def test_yahoo_down_keeps_the_old_prices():
+    fake = FakeYahoo()
+    st = State(Yahoo(httpx.AsyncClient(transport=httpx.MockTransport(fake)), tries=1))
+    await check_prices(st)
+    before = dict(st.quotes)
+    fake.fail = True
+    with pytest.raises(ConnectionError):
+        await check_prices(st)
+    assert st.quotes == before and len(before) >= 90
+    calls = fake.calls
+    with pytest.raises(ConnectionError):
+        await check_prices(st)
+    assert fake.calls == calls  # told to slow down, so we really do
+
+
+@pytest.mark.parametrize("q,part", [
+    ("what is nifty 50", "50 big companies"), ("which companies went up this week", "Biggest rises in one week"),
+    ("who lost the most this year", "Biggest falls in one year"), ("tell me about reliance", "One share of Reliance"),
+    ("best stock to buy tomorrow", "Nobody can know"), ("how accurate are you", "coin toss"), ("zzz qqq", "Lekka has nothing")])
+def test_ask(site, q, part):
+    visits.clear()
+    a = site.post("/api/ask", json={"q": q}).json()
+    assert part in " ".join(a["lines"]), a
+
+
+def test_ask_limits(site):
+    visits.clear()
+    assert site.post("/api/ask", json={"q": "x" * 301}).status_code == 422
+    assert [site.post("/api/ask", json={"q": "what is ipo"}).status_code for _ in range(16)][-1] == 429
+    visits.clear()
+
+
+async def test_ai_answer_is_optional(monkeypatch):
+    plain = {"lines": ["TCS costs 10."], "sources": [], "written_by": "Lekka"}
+    seen = {}
+
+    def answer(req):
+        seen.update(json.loads(req.content), key=req.headers["x-api-key"])
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "TCS costs ten."}]})
+    http = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    assert await rag.ai_answer("q", [], plain, http) is None
+    monkeypatch.setattr("lekka.config.AI_KEY", "test-key")
+    a = await rag.ai_answer("tcs?", [], plain, http)
+    assert a["lines"] == ["TCS costs ten."] and "TCS costs 10." in seen["messages"][0]["content"]
+    broken = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+    assert await rag.ai_answer("tcs?", [], plain, broken) is None
+
+
+def test_money():
+    assert facts.money(123456.7, "INR") == "₹1,23,457" and facts.money(1228.8, "INR") == "₹1,229"
+    assert facts.money(182.13, "INR") == "₹182.13" and facts.money(999.7, "INR") == "₹1,000" and facts.money(345.67, "USD") == "$345.67"
+    assert facts.big_money(8.0775e11, "INR") == "₹80,775 crore" and facts.big_money(-2.3919e10, "INR") == "-₹2,392 crore"
