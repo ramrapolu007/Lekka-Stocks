@@ -130,6 +130,7 @@ async def life(app: FastAPI):
         jobs = [forever("prices", lambda: check_prices(st), config.QUOTE_SECONDS),
                 forever("stream", lambda: live_stream(st), 5),
                 forever("news", lambda: check_news(st), config.NEWS_SECONDS),
+                forever("big money", lambda: st.refresh_flows(app.state.http), 3600),
                 forever("history", lambda: load_history(st), 3600)]
         if config.LEARN:
             jobs.append(forever("learning", lambda: learn_daily(st), 1800))
@@ -182,6 +183,11 @@ def overview(request: Request):
 @app.get("/api/news.json")
 def news(request: Request):
     return request.app.state.st.news_page()
+
+
+@app.get("/api/nifty.json")
+def nifty(request: Request):
+    return JSONResponse(request.app.state.st.nifty())
 
 
 @app.get("/api/alerts.json")

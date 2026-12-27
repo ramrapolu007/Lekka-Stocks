@@ -40,6 +40,12 @@ After that, GitHub works by itself:
 
 If you also run Lekka on your own computer, it changes the same files in `data/`. Before `git pull`, run `git checkout data`. Or set `LEKKA_LEARN=0` on your computer and let GitHub do the learning.
 
+## Nifty 50 and big money
+
+The website follows all companies of the Nifty 50 and Nifty Next 50 (the Nifty 100), plus big American companies. When NSE changes the list in March and September, change `lekka/universe.py`.
+
+FII (foreign funds) and DII (Indian funds) numbers come from the public table on [Quantsapp](https://www.quantsapp.com/fii-dii), at most once an hour, because NSE's website does not let servers read them. If that page changes or says no, the website keeps showing the last good numbers. For a business, use a licensed source: `lekka/flows.py` is the only file to change.
+
 ## The bell
 
 The bell at the top right shows a red number when something important happens. It rings once for each thing: a company moves 3% or more in a day (again at 5%, 8%, 12%), a whole market moves 1% or more, a price leaves the range the computer expected, strong news, or new guesses. Change the limits in `lekka/alerts.py`.
@@ -113,7 +119,8 @@ lekka/news.py       reads newspapers      lekka/tone.py      good or bad news
 lekka/features.py   clues from prices     lekka/model.py     learning and guessing
 lekka/learn.py      the daily routine     lekka/rag.py       Ask Lekka
 lekka/facts.py      numbers to sentences  lekka/state.py     everything in memory
-lekka/alerts.py     what rings the bell   lekka/export.py    free static website
+lekka/flows.py      FII and DII           lekka/alerts.py    what rings the bell
+lekka/export.py     free static website
 lekka/server.py     live website
 web/                what people see       data/              guesses, results and scores
 ```

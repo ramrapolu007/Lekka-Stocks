@@ -1,12 +1,12 @@
 import { $, $$, h, money, pct, dir, clamp, day, ago, plural, mark, calm } from './util.js';
-import { store, on, loadOverview, loadNews, loadReport, loadAlerts, loadStock, goLive, search, ask } from './data.js';
+import { store, on, loadOverview, loadNews, loadReport, loadAlerts, loadNifty, loadStock, goLive, search, ask } from './data.js';
 import { Abacus } from './abacus.js';
-import { priceChart, monthChart } from './charts.js';
+import { priceChart, monthChart, flowChart } from './charts.js';
 
-const ui = { market: 'IN', period: 'day', when: 'all', tone: '', newsShown: 13, sort: 'better', all: false };
+const ui = { market: 'N50', span: 6, period: 'day', when: 'all', tone: '', newsShown: 13, sort: 'better', all: false };
 const IN = { day: 'on the last trading day', week: 'in one week', month: 'in one month', year: 'in one year' };
-const rowsOf = (m = ui.market) => store.overview.stocks.filter((r) => r.market === m);
-const country = () => (ui.market === 'IN' ? 'Indian' : 'American');
+const rowsOf = (m = ui.market) => store.overview.stocks.filter((r) => (m === 'N50' ? r.nifty : r.market === m));
+const country = () => (ui.market === 'N50' ? 'Nifty 50' : ui.market === 'IN' ? 'top Indian' : 'big American');
 const by = (key, sign = -1) => (a, b) => sign * (a[key] - b[key]);
 const moved = (v, d = 1) => h('b', { class: `${dir(v)}-t` }, mark(dir(v)), pct(v, d));
 
@@ -44,7 +44,8 @@ function drawBoard() {
 
 function headline() {
   const r = rowsOf(), up = r.filter((x) => x.day > 0).length, down = r.filter((x) => x.day < 0).length;
-  const more = up > down ? `${up} of ${r.length} big ${country()} companies went up` : up < down ? `${down} of ${r.length} big ${country()} companies went down` : `${up} big ${country()} companies went up and ${down} went down`;
+  if (ui.market === 'N50' && up !== down) { $('#headline').textContent = `${Math.max(up, down)} of the ${r.length} Nifty companies went ${up > down ? 'up' : 'down'}`; return; }
+  const more = up > down ? `${up} of ${r.length} ${country()} companies went up` : up < down ? `${down} of ${r.length} ${country()} companies went down` : `${up} ${country()} companies went up and ${down} went down`;
   $('#headline').textContent = more;
 }
 
@@ -98,7 +99,7 @@ function onScroll() {
     const slide = small && p > 0.5 ? Math.max(...$$('.slide').map((a) => (a.style.visibility === 'visible' ? a.offsetHeight : 0))) : 0;
     const bottom = small ? (H - 56 - (slide && slide + 16) * grow) / H : (H - 62) / H;
     abacus.frame(top0 + ((small ? 44 : 56) / H - top0) * grow, Math.max(bottom, 0.36), dark, L, R);
-    if (STEPS[k] !== step) { step = STEPS[k]; abacus.over = null; $('#beadtip').hidden = true; abacus.set(store.overview.stocks, { key: step, market: ui.market }); }
+    if (STEPS[k] !== step) { step = STEPS[k]; abacus.over = null; $('#beadtip').hidden = true; abacus.set(rowsOf(), { key: step, market: ui.market }); }
     pin.classList.toggle('dark', dark > 0.5);
   }
   // everything else comes in from its own side, exactly as far as you scroll
@@ -122,10 +123,50 @@ function drawStatus() {
   if (!o.live) text = `Saved copy. Prices from ${day(last)}.`;
   else if (!linked) text = 'Connection lost. Trying again…';
   else if (anyOpen) text = `Live. Last price ${o.price_at ? ago(o.price_at) : 'coming'}.`;
-  else text = `${ui.market === 'IN' ? 'Indian' : 'American'} market is closed now. Prices from ${day(last)}.`;
+  else text = `${ui.market === 'US' ? 'American' : 'Indian'} market is closed now. Prices from ${day(last)}.`;
+  if (innerWidth < 760) text = !o.live ? `Saved copy, ${day(last, false)}` : !linked ? 'Trying again…' : anyOpen ? 'Live' : `Closed. Prices of ${day(last, false)}`;
   st.classList.toggle('on', Boolean(o.live && linked));
   if (st.dataset.t !== text) { st.dataset.t = text; st.replaceChildren(h('i', {}), h('span', {}, text)); }
 }
+
+/* ---------- nifty and big money ---------- */
+let N50 = null, stopN = null;
+const drawLevel = () => {
+  const x = N50?.index, r = rowsOf('N50'), up = r.filter((q) => q.day > 0).length, down = r.filter((q) => q.day < 0).length;
+  if (!x) return;
+  const b = store.overview.live && store.overview.board.find((q) => q.symbol === '^NSEI'), price = b ? b.price : x.price, ch = b ? b.day : x.day;
+  const cell = (t, v) => [h('dt', {}, t), h('dd', { class: `${dir(v ?? 0)}-t` }, mark(dir(v ?? 0)), pct(v))];
+  $('#nhead').replaceChildren(h('h2', {}, 'Nifty 50'), h('p', { class: 'lvl' }, money(price, '')), h('p', { class: `chg ${dir(ch)}-t` }, mark(dir(ch)), `${pct(ch, 2)} ${IN.day}`),
+    h('p', { class: 'txt' }, `One number for 50 of India’s biggest companies. ${up} of them went up and ${down} went down. In the last year it was between ${money(x.low, '')} and ${money(x.high, '')}.`),
+    h('dl', {}, cell('1 week', x.week), cell('1 month', x.month), cell('1 year', x.year)));
+};
+async function drawNifty() {
+  N50 = await loadNifty();
+  $('#nifty').hidden = !N50.index && !N50.flows.length;
+  drawLevel();
+  stopN?.(); stopN = N50.index ? priceChart($('#nchart'), { name: 'Nifty 50', ...N50.index }, ui.span) : null;
+  const F = N50.flows; $('#flows').hidden = !F.length;
+  if (F.length) {
+    const last = F[0], month = F.filter((d) => d.date.slice(0, 7) === last.date.slice(0, 7)), max = Math.max(...F.flatMap((d) => [Math.abs(d.fii), Math.abs(d.dii)]));
+    const mname = new Date(`${last.date.slice(0, 7)}-15`).toLocaleDateString('en-GB', { month: 'long' });
+    $('#flowcols').replaceChildren(...[['fii', 'Foreign funds (FII)', 'left'], ['dii', 'Indian funds (DII)', 'right']].map(([k, title, from]) => {
+      const v = last[k], sum = month.reduce((a, d) => a + d[k], 0), box = h('div', { class: 'chartbox' });
+      flowChart(box, F, k, max, title);
+      return h('div', { class: 'flow', 'data-from': from }, h('h3', {}, title), h('p', { class: `amt ${v >= 0 ? 'up' : 'down'}-t` }, mark(v >= 0 ? 'up' : 'down'), money(Math.round(Math.abs(v))), h('small', {}, 'crore')),
+        h('p', { class: 'did' }, `${v >= 0 ? 'Bought more than they sold' : 'Sold more than they bought'}, ${day(last.date)}`),
+        h('p', { class: 'mon' }, `${mname} so far: ${money(Math.round(Math.abs(sum)))} crore more ${sum >= 0 ? 'bought' : 'sold'}`), box);
+    }));
+    const n = (v) => Math.round(v).toLocaleString('en-IN'), net = (v) => h('td', { class: v >= 0 ? 'up-t' : 'down-t' }, `${v > 0 ? '+' : v < 0 ? '−' : ''}${n(Math.abs(v))}`);
+    $('#flowtable').replaceChildren(h('thead', {}, h('tr', {}, ['Day (₹ crore)', 'FII bought', 'FII sold', 'FII net', 'DII bought', 'DII sold', 'DII net'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {}, F.map((d) => h('tr', {}, h('td', { style: { 'white-space': 'nowrap' } }, day(d.date)), h('td', {}, n(d.fii_buy)), h('td', {}, n(d.fii_sell)), net(d.fii), h('td', {}, n(d.dii_buy)), h('td', {}, n(d.dii_sell)), net(d.dii)))));
+    $('#flowsrc').replaceChildren('First numbers of the exchanges, new every working day after 6 pm. Read from ', h('a', { href: N50.flows_from, target: '_blank', rel: 'noopener noreferrer' }, 'Quantsapp'), '.');
+    for (let i = moving.length; i--;) if (!moving[i].el.isConnected) moving.splice(i, 1);
+    $$('[data-from]', $('#flowcols')).forEach((e) => watch(e));
+  }
+  for (const m of moving) m.t = -1;
+  soon();
+}
+choose('#nspan', 'n', (m) => { ui.span = +m; if (N50?.index) { stopN?.(); stopN = priceChart($('#nchart'), { name: 'Nifty 50', ...N50.index }, ui.span); } });
 
 /* ---------- up and down ---------- */
 function drawMoves() {
@@ -363,7 +404,7 @@ document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.co
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { openBell(false); bell.focus(); } });
 
 /* ---------- start ---------- */
-function drawAll() { headline(); drawBoard(); drawSlides(); drawMoves(); drawEarn(); drawNext(); drawStatus(); abacus.set(store.overview.stocks, { key: step === -1 ? 'day' : step, market: ui.market }); soon(); }
+function drawAll() { headline(); drawBoard(); drawSlides(); drawMoves(); drawEarn(); drawNext(); drawStatus(); abacus.set(rowsOf(), { key: step === -1 ? 'day' : step, market: ui.market }); soon(); }
 choose('#market', 'm', (m) => { ui.market = m; drawAll(); });
 choose('#period', 'p', (p) => { ui.period = p; drawMoves(); });
 choose('#when', 'w', (w) => { ui.when = w; ui.newsShown = 13; drawNews(); });
@@ -381,7 +422,7 @@ try {
     await loadOverview().catch(() => {});
   }
   $('#lead').textContent = 'Every bead is one company. Beads on the right went up. Beads on the left went down.';
-  $$('[data-from]').forEach((e) => { if (!e.closest('#earncols')) watch(e, e.classList.contains('half') ? 0.6 : 0.42); });
+  $$('[data-from]').forEach((e) => { if (!e.closest('#earncols, #flowcols')) watch(e, e.classList.contains('half') ? 0.6 : 0.42); });
   drawAll();
   on('overview', drawAll);
   let pending = false;
@@ -391,7 +432,7 @@ try {
     if (pending) return;
     pending = true;
     requestAnimationFrame(() => {
-      pending = false; headline(); drawBoard(); drawStatus(); abacus.layout();
+      pending = false; headline(); drawBoard(); drawStatus(); drawLevel(); abacus.layout();
       if (ui.period === 'day' && !$('#moves').contains(document.activeElement)) drawMoves();
     });
   });
@@ -407,6 +448,8 @@ try {
   setInterval(() => { if (!$('#news').contains(document.activeElement)) drawNews(); }, 60000);
   loadNews().catch(() => { $('#stories').replaceChildren(h('p', { class: 'empty' }, 'The news did not load. Refresh the page to try again.')); });
   loadReport().then(drawScore, drawScore);
+  drawNifty().catch(() => {});
+  if (store.overview.live) setInterval(() => drawNifty().catch(() => {}), 900000);
   drawAlerts().catch(() => {});
   on('alert', () => drawAlerts().catch(() => {}));
 } catch (e) {

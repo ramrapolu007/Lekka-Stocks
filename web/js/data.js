@@ -28,6 +28,7 @@ export async function loadOverview() {
   return o;
 }
 export const loadNews = async () => { store.news = await get('news.json'); tell('news', store.news); return store.news; };
+export const loadNifty = () => get('nifty.json');
 export const loadAlerts = () => get('alerts.json');
 export const loadReport = async () => { store.report = await get('report.json'); return store.report; };
 export const loadStock = (sym) => get(`stock/${encodeURIComponent(sym)}.json`);
@@ -106,6 +107,9 @@ async function askSaved(q) {
     const news = cards.filter((c) => c.kind === 'news' && c.symbols.includes(firm.symbols[0])).slice(0, 3);
     return pack([...firm.text.split(/(?<=[a-z)%\d]\.) (?=[A-Z])/), ...news.map((x) => `News: ${x.title} (${x.source}).`)], [firm, ...news].map(src));
   }
+  const of = (k) => cards.find((x) => x.kind === k);
+  if (has(/\b(fii|dii|fpi|foreign (fund|invest)\w*|big money)/) && of('flow')) { const w = has(/what is|what are|meaning/) && cards.find((x) => x.title.includes('What is FII')), c = of('flow'); return pack([...(w ? [w.text] : []), c.text], [src(c)]); }
+  if (has(/nifty/) && !has(/what is|meaning|explain/) && of('market')) { const c = of('market'); return pack([c.text], [src(c)]); }
   if (has(/accura|correct|trust|score|mistake|how right/)) { const c = cards.find((x) => x.kind === 'score'); return pack([c.text], [src(c)]); }
   if (has(/what is|what are|meaning|explain|when does|when is/)) { const c = best.find((x) => x.kind === 'word'); if (c) return pack([c.text], [src(c)]); }
   const us = has(/usa|\bus\b|america/), rows = store.overview.stocks.filter((r) => r.market === (us ? 'US' : 'IN'));

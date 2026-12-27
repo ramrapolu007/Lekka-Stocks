@@ -15,11 +15,12 @@ import json
 import logging
 import sys
 
+import httpx
 import joblib
 import numpy as np
 import pandas as pd
 
-from . import config, history, model
+from . import config, flows, history, model
 from .features import HORIZON, panel
 from .universe import BOARD, INDEX_OF, STOCKS
 from .yahoo import Yahoo
@@ -196,6 +197,10 @@ async def run(say=print) -> dict:
         profits = load_json("profits.json", {})
         if config.PRICE_SOURCE != "github":
             await refresh_profits(yahoo, profits)
+            try:
+                await flows.refresh(yahoo.http, flows.load())
+            except (ConnectionError, ValueError, httpx.HTTPError) as e:
+                say(f"     FII and DII not updated: {e}")
             try:  # keep the newest prices, so the website is never empty when it starts
                 last = {**load_json("last_prices.json", {}), **await yahoo.quotes([s for s, *_ in BOARD] + list(STOCKS))}
                 save_json("last_prices.json", {s: {**q, "open": False} for s, q in last.items()})

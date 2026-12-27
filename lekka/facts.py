@@ -26,6 +26,8 @@ def money(x: float, currency: str) -> str:
     else:
         text = f"{abs(x):,.0f}" if abs(x) >= 10000 else f"{abs(x):,.2f}"
     s = SIGN.get(currency, "")
+    if currency == "":  # points of an index, not money
+        return f"{x:,.0f}"
     return ("-" if x < 0 else "") + (s + text if s else f"{text} {currency}".strip())
 
 
@@ -95,7 +97,7 @@ def stock_row(symbol: str, closes: pd.Series, quote: dict | None, guess: dict | 
            "high": round(hi, 2), "low": round(lo, 2), "swing": round(float(daily), 2),
            "spark": [round(float(x), 2) for x in closes.iloc[-30:]],
            "profit": None if not pr else {"state": pr["state"], "pct": pr["pct"], "now": pr["now"]}, "mood": mood,
-           "open": bool((quote or {}).get("open"))}
+           "nifty": bool(info.get("nifty")), "open": bool((quote or {}).get("open"))}
     if guess:
         row["guess"] = {k: guess[k] for k in ("date", "price", "low", "high", "lean", "strength")}
     return row

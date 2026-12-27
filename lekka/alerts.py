@@ -85,6 +85,14 @@ class Alerts:
                 more = f"{s['source']} and {papers - 1} more" if papers > 1 else s["source"]
                 self.add(f"news:{s['id']}", "news", s["tone"], s["title"], more, s["link"], s["time"])
 
+    def big_money(self, row: dict) -> None:
+        """Rings when foreign or Indian funds moved 5,000 crore or more in one day."""
+        for key, who in (("fii", "Foreign funds (FII)"), ("dii", "Indian funds (DII)")):
+            v = row[key]
+            if abs(v) >= 5000:
+                self.add(f"{key}:{row['date']}", "flow", "good" if v > 0 else "bad", f"{who} {'bought' if v > 0 else 'sold'} a lot",
+                         f"{money(round(abs(v)), 'INR')} crore more {'bought than sold' if v > 0 else 'sold than bought'} in one day.", "#nifty", time.time())
+
     def ready(self, made_at: str, n: int) -> None:
         when = dt.datetime.fromisoformat(made_at).timestamp()
         self.add(f"guess:{made_at[:13]}", "guess", "neutral", "New guesses are ready", f"For the next 5 trading days, {n} companies.", "#next", when)

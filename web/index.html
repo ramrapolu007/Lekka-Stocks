@@ -16,7 +16,7 @@
 <header class="bar" id="bar">
   <a class="logo" href="#top" aria-label="Lekka, back to top"><b>Lekka</b><span lang="te">లెక్క</span></a>
   <nav aria-label="Main">
-    <a href="#moves">Up and down</a><a href="#news">News</a><a href="#next">Next 5 days</a><a href="#score">Score</a><a href="#ask">Ask</a>
+    <a href="#nifty">Nifty</a><a href="#moves">Up and down</a><a href="#news">News</a><a href="#next">Next 5 days</a><a href="#score">Score</a><a href="#ask">Ask</a>
   </nav>
   <button class="find" id="openfind" type="button">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Find a company</span>
@@ -42,14 +42,28 @@
         <p class="lead" id="lead">Every bead is one company. Beads on the right went up. Beads on the left went down.</p>
       </div>
       <canvas id="abacus" role="img" aria-label="An abacus. Each bead is a company. The same numbers are in the lists below."></canvas>
-      <div class="switch" id="market" role="group" aria-label="Country">
-        <button type="button" data-m="IN" aria-pressed="true">India</button><button type="button" data-m="US" aria-pressed="false">America</button>
+      <div class="switch" id="market" role="group" aria-label="Which companies">
+        <button type="button" data-m="N50" aria-pressed="true">Nifty 50</button><button type="button" data-m="IN" aria-pressed="false">Top Indian</button><button type="button" data-m="US" aria-pressed="false">America</button>
       </div>
       <div class="beadtip" id="beadtip" hidden></div>
       <article class="slide" data-step="1" data-side="right" id="s-month"></article>
       <article class="slide" data-step="2" data-side="left" id="s-year"></article>
       <article class="slide" data-step="3" data-side="right" id="s-lean"></article>
       <p class="status" id="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="nifty" id="nifty" hidden>
+    <div class="wide">
+      <div class="nhead" id="nhead"></div>
+      <div class="nchart"><div class="switch" id="nspan" role="group" aria-label="Time"><button type="button" data-n="1" aria-pressed="false">1 month</button><button type="button" data-n="6" aria-pressed="true">6 months</button><button type="button" data-n="12" aria-pressed="false">1 year</button><button type="button" data-n="60" aria-pressed="false">5 years</button></div><div class="chartbox" id="nchart"></div></div>
+    </div>
+    <div class="big wide" id="flows" hidden>
+      <h2 data-from="left">What is big money doing?</h2>
+      <p class="lead" data-from="right">Very big buyers can push the whole market. FII means funds from other countries. DII means Indian funds: mutual funds, insurance companies and banks.</p>
+      <div class="flowcols" id="flowcols"></div>
+      <details class="feeds" id="flowall"><summary>Every day in numbers</summary><div class="scroll"><table id="flowtable"></table></div></details>
+      <p class="src" id="flowsrc"></p>
     </div>
   </section>
 

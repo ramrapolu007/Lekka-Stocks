@@ -12,6 +12,7 @@ from lekka.tone import read_tone
     ("Tech Mahindra bags order; Mahindra & Mahindra falls", ["TECHM.NS", "M&M.NS"]),
     ("H-1B visa rules hit IT stocks", []), ("Reliance Power hits upper circuit", []), ("Anand Mahindra writes a letter", []),
     ("RIL and L&T win orders, SBI Life waits", ["RELIANCE.NS", "LT.NS", "SBILIFE.NS"]),
+    ("BSE Sensex falls 500 points", []), ("BSE shares jump, Tata Motors slips", ["BSE.NS", "TMCV.NS"]), ("Siemens Energy wins", ["ENRIN.NS"]),
     ("BEL, HAL rally on defence orders", ["BEL.NS", "HAL.NS"]), ("Let it all be well", []), ("Nvidia and Apple slip", ["NVDA", "AAPL"]),
 ])
 def test_companies(title, want):

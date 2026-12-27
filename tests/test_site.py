@@ -17,7 +17,7 @@ from lekka.yahoo import Yahoo
 @pytest.fixture(scope="module")
 def site():
     history.FOLDER.mkdir(parents=True, exist_ok=True)
-    prices = {s: series(i + 100, 900) for i, s in enumerate(list(STOCKS)[:30])}
+    prices = {s: series(i + 100, 900) for i, s in enumerate(list(STOCKS)[:36])}
     prices[INDEX_OF["IN"]] = series(1, 900)
     for s, d in prices.items():
         d.to_csv(history._file(s), index_label="date")
@@ -35,7 +35,7 @@ def site():
 
 def test_pages_open(site):
     o = site.get("/api/overview.json").json()
-    assert o["live"] is True and len(o["stocks"]) == 30 and o["score"]["range"] > 70
+    assert o["live"] is True and len(o["stocks"]) == 36 and o["score"]["range"] > 70
     assert site.get("/api/news.json").json()["stories"][0]["symbols"] == ["RELIANCE.NS"]
     assert site.get("/api/report.json").json()["exam"]["range"]["right"] > 70
     r = site.get("/")
@@ -43,6 +43,12 @@ def test_pages_open(site):
     assert "font-src 'self'" in r.headers["content-security-policy"] and site.get("/fonts/anek.woff2").status_code == 200
     d = site.get("/api/stock/TCS.NS.json").json()
     assert len(d["days"]) == len(d["closes"]) and d["guess"]["low"] < d["guess"]["high"] and len(d["story"]) >= 4
+
+
+def test_nifty_part(site):
+    n = site.get("/api/nifty.json").json()
+    assert n["index"]["price"] > 0 and len(n["index"]["days"]) == len(n["index"]["closes"])
+    assert "₹" not in json.dumps(n["index"])
 
 
 def test_symbol_with_and_sign(site):
@@ -122,6 +128,7 @@ async def test_yahoo_down_keeps_the_old_prices():
 @pytest.mark.parametrize("q,part", [
     ("what is nifty 50", "50 big companies"), ("which companies went up this week", "Biggest rises in one week"),
     ("who lost the most this year", "Biggest falls in one year"), ("tell me about reliance", "One share of Reliance"),
+    ("how is nifty today", "Nifty 50 is at"), ("what is fii and dii", "Indian funds: mutual funds"),
     ("best stock to buy tomorrow", "Nobody can know"), ("how accurate are you", "coin toss"), ("zzz qqq", "Lekka has nothing")])
 def test_ask(site, q, part):
     visits.clear()

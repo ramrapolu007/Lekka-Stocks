@@ -81,6 +81,8 @@ PATTERNS = _patterns()
 TRAPS = [  # words that look like one company but mean something else
     (re.compile(r"\b(H-?1B|Schengen|work|student|tourist|travel)\s+Visa\b", re.I), " "),
     (re.compile(r"\bAnand Mahindra\b"), " "),
+    (re.compile(r"\bBSE\b(?! (?:Ltd|Limited|shares?|stock price)\b)"), " "),  # nearly always the exchange, not its share
+    (re.compile(r"\bHyundai Motor(?! India)\b"), " "),
     (re.compile(r"\bReliance (Power|Infra(structure)?|Capital|Communications|Home)\b", re.I), " "),
     (re.compile(r"\bVisa (rules?|ban|fees?|curbs?|norms?)\b", re.I), " "),
     (re.compile(r"\bMahindra (Lifespaces?|Finance|Logistics|Holidays|University)\b", re.I), " "),

@@ -9,7 +9,7 @@ import time
 import joblib
 import pandas as pd
 
-from . import config, facts, history, learn, model, rag
+from . import config, facts, flows, history, learn, model, rag
 from .alerts import Alerts
 from .features import panel
 from .news import News
@@ -39,6 +39,7 @@ class State:
         self.profits = learn.load_json("profits.json", {})
         self.quotes = {**learn.load_json("last_prices.json", {}), **self.quotes}
         self.ledger = learn.read_ledger()
+        self.flows = flows.load()
         try:
             self.mind = joblib.load(config.CACHE / "brain.joblib")
         except Exception as e:  # missing, or made by another version: guesses for searched companies wait for the next learning
@@ -98,6 +99,23 @@ class State:
             "headline": facts.headline(rows), "board": facts.board_rows(self.quotes), "stocks": rows,
             "learning": self.report is None, "score": None if not self.report else {
                 "range": self.report["exam"]["range"]["right"], "lean": self.report["exam"]["lean"]["right"]}})
+
+    def nifty(self) -> dict:
+        """The Nifty 50 page part: the index, its companies, and big money (FII and DII)."""
+        d, q = self.prices.get("^NSEI"), self.quotes.get("^NSEI")
+        out = {"flows": self.flows[:30], "flows_say": flows.say(self.flows), "flows_from": flows.PAGE, "index": None}
+        if d is not None and len(d) > 1:
+            r = facts.stock_row("^NSEI", d.close, q, None, None)
+            x = facts.stock_detail(r, d.close, None, None, [], [], None)
+            keep = ("price", "date", "day", "week", "month", "year", "high", "low", "days", "closes")
+            out["index"] = {"name": "Nifty 50", "currency": "", **{k: x[k] for k in keep}}
+        return facts.nan_safe(out)
+
+    async def refresh_flows(self, http) -> None:
+        new = await flows.refresh(http, self.flows)
+        if new and self.flows and new[0]["date"] > self.flows[0]["date"]:
+            self.alerts.big_money(new[0])
+        self.flows = new
 
     def news_page(self) -> dict:
         return {"made_at": int(time.time()), "stories": self.news.stories[:300], "feeds": list(self.news.health.values())}
@@ -196,7 +214,7 @@ class State:
         return (ours[:6] + [w for w in world if w["symbol"] not in have and SYMBOL.match(w["symbol"])])[:10]
 
     def cards(self) -> list[dict]:
-        return rag.make_cards(self.rows(), self.news.stories, self.report, facts.say)
+        return rag.make_cards(self.rows(), self.news.stories, self.report, facts.say) + rag.market_cards(self.nifty())
 
     async def ask(self, q: str, http) -> dict:
         key = (len(self.news.items), self.predictions.get("made_at"), int(time.time() // 300))

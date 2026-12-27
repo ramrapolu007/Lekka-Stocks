@@ -31,6 +31,7 @@ GLOSSARY = {
     "stock market": "A stock market is a place where people buy and sell shares. In India the two big ones are NSE and BSE. In America they are NYSE and Nasdaq.",
     "Nifty 50": "Nifty 50 is one number that shows how 50 big companies on India's NSE are doing together. If Nifty goes up, most big companies went up.",
     "Sensex": "Sensex is one number that shows how 30 big companies on India's BSE are doing together.",
+    "FII and DII": "FII means foreign funds: big money from other countries. DII means Indian funds: mutual funds, insurance companies and banks of India. When they buy a lot, prices often get support. When they sell a lot, prices often feel pressure.",
     "index": "An index is one number for a whole group of companies. Nifty 50, Sensex and S&P 500 are indexes.",
     "profit": "Profit is the money left after a company pays all its costs. A company with growing profit is usually getting stronger. A loss means it spent more than it earned.",
     "risk": "Risk means how much and how fast the price can move against you. A jumpy share can fall 10% in a week. Never use money you need soon.",
@@ -99,6 +100,19 @@ def make_cards(rows: list[dict], stories: list[dict], report: dict | None, say) 
     return cards
 
 
+def market_cards(n: dict) -> list[dict]:
+    out = []
+    x = n["index"]
+    if x:
+        way = "went up" if x["day"] > 0 else "went down"
+        parts = [f"Nifty 50 is at {x['price']:,.0f}. On the last trading day it {way} by {abs(x['day']):.1f}%."]
+        parts += [f"In one {k} it {'went up' if x[k] > 0 else 'went down'} by {abs(x[k]):.1f}%." for k in ("month", "year") if x.get(k) is not None]
+        out.append({"kind": "market", "title": "Nifty 50 today", "text": " ".join(parts), "link": "#nifty", "symbols": []})
+    if n["flows_say"]:
+        out.append({"kind": "flow", "title": "FII and DII: foreign funds and Indian funds, big money", "text": n["flows_say"], "link": "#nifty", "symbols": []})
+    return out
+
+
 def find_companies(q: str) -> list[str]:
     ql, hits = " " + re.sub(r"[^\w&' ]", " ", q.lower()) + " ", []
     for s, c in STOCKS.items():
@@ -145,6 +159,12 @@ def write_answer(q: str, cards: list[dict], rows: dict[str, dict], stories: list
             for st in [x for x in stories if s in x["symbols"]][:3]:
                 lines.append(f"News: {st['title']} ({st['source']}).")
                 src.append({"title": f"{st['source']}: {st['title']}", "link": st["link"]})
+    elif _has(ql, "fii", "dii", "fpi", "foreign fund", "foreign invest", "big money") and any(x["kind"] == "flow" for x in everything):
+        c = next(x for x in everything if x["kind"] == "flow")
+        lines, src = ([GLOSSARY["FII and DII"]] if _has(ql, "what is", "what are", "meaning") else []) + [c["text"]], [{"title": c["title"], "link": c["link"]}]
+    elif _has(ql, "nifty") and not _has(ql, "what is", "meaning", "explain") and any(x["kind"] == "market" for x in everything):
+        c = next(x for x in everything if x["kind"] == "market")
+        lines, src = [c["text"]], [{"title": c["title"], "link": c["link"]}]
     elif _has(ql, "accura", "how right", "correct", "trust", "score", "mistake"):
         c = [x for x in everything if x["kind"] == "score"][:1]
         lines, src = [x["text"] for x in c], [{"title": x["title"], "link": x["link"]} for x in c]

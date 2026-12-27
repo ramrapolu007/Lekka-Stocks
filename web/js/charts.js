@@ -83,3 +83,28 @@ export function monthChart(box, months, goal) {
   };
   new ResizeObserver(draw).observe(box);
 }
+
+// Bars above the line = bought more, below = sold more. Both charts use the same height for the same money.
+export function flowChart(box, rows, key, max, name) {
+  const tip = h('div', { class: 'tip', hidden: true }), svg = s('svg', { class: 'chart', role: 'img', 'aria-label': `${name}, day by day. The same numbers are in the table below.` });
+  box.replaceChildren(svg, tip);
+  const days = [...rows].reverse();
+  const draw = () => {
+    const W = box.clientWidth, H = W < 520 ? 200 : 240;
+    if (!W) return;
+    const m = { l: 0, r: 0, t: 8, b: 24 }, mid = m.t + (H - m.t - m.b) / 2, bw = (W - m.l - m.r) / days.length, y = (v) => Math.abs(v) / max * (H - m.t - m.b) / 2, kids = [];
+    days.forEach((d, i) => {
+      const v = d[key], hh = Math.max(1.5, y(v)), x = m.l + i * bw + 1;
+      kids.push(s('rect', { x, y: v >= 0 ? mid - hh : mid, width: Math.max(2, bw - 2), height: hh, rx: Math.min(3, bw / 4), class: v >= 0 ? 'barup' : 'bardn' }));
+    });
+    kids.push(s('line', { x1: 0, x2: W, y1: mid, y2: mid, class: 'zero' }), s('text', { x: 0, y: H - 5, class: 'ax' }, day(days[0].date, false)), s('text', { x: W, y: H - 5, class: 'ax', 'text-anchor': 'end' }, day(days.at(-1).date, false)));
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.replaceChildren(...kids);
+    svg.onpointermove = (e) => {
+      const i = clamp(Math.floor((e.clientX - svg.getBoundingClientRect().left) / bw), 0, days.length - 1), d = days[i], v = d[key];
+      tip.hidden = false; tip.replaceChildren(h('b', {}, `${v >= 0 ? 'Bought' : 'Sold'} ${money(Math.round(Math.abs(v)))} crore more`), ` ${day(d.date)}`);
+      tip.style.left = `${clamp(i * bw + bw / 2, 130, W - 130)}px`; tip.style.top = `${v >= 0 ? Math.max(0, mid - y(v) - 42) : mid - 42}px`;
+    };
+    svg.onpointerleave = () => { tip.hidden = true; };
+  };
+  new ResizeObserver(draw).observe(box);
+}

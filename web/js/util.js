@@ -26,6 +26,7 @@ export function s(tag, props = {}, ...kids) {
 const SIGN = { INR: '₹', USD: '$', GBP: '£', EUR: '€', JPY: '¥' };
 export function money(x, cur = 'INR') {
   if (x == null || !isFinite(x)) return 'not known';
+  if (cur === '') return Math.round(x).toLocaleString('en-IN'); // points of an index, not money
   const a = Math.abs(x), big = cur === 'INR' ? 1000 : 10000;
   const t = a.toLocaleString(cur === 'INR' ? 'en-IN' : 'en-US',
     a >= big ? { maximumFractionDigits: 0 } : { minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2 });

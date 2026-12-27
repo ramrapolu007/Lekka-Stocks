@@ -23,7 +23,7 @@ const nice = (x) => [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 60, 80, 10
 export class Abacus {
   constructor(canvas, pick) {
     this.cv = canvas; this.g = canvas.getContext('2d'); this.pick = pick;
-    this.beads = new Map(); this.key = 'day'; this.market = 'IN'; this.dark = 0; this.box = null; this.over = null; this.running = false;
+    this.beads = new Map(); this.key = 'day'; this.market = ''; this.dark = 0; this.box = null; this.over = null; this.running = false;
     this.onHover = () => {};
     new ResizeObserver(() => this.layout()).observe(canvas);
     canvas.addEventListener('pointermove', (e) => this.hover(e));
@@ -35,7 +35,7 @@ export class Abacus {
 
   set(rows, { key = this.key, market = this.market } = {}) {
     const fresh = market !== this.market || !this.beads.size;
-    this.key = key; this.market = market; this.rows = rows.filter((r) => r.market === market);
+    this.key = key; this.market = market; this.rows = rows;
     this.groups = [...new Set(this.rows.map((r) => r.group))];
     if (fresh) this.beads = new Map();
     this.layout();
@@ -143,7 +143,8 @@ export class Abacus {
         if (!b.end || b.alone) continue;
         g.fillStyle = text; g.textAlign = b.first ? 'right' : 'left';
         const x = b.x + (b.first ? -1 : 1) * (f.bw / 2 + 7), label = b.row.name.replace(/ \(.*/, ''), w = g.measureText(label).width;
-        if (b.first ? x - w > f.a - 6 : x + w < f.b + 8) g.fillText(label, x, b.y - Math.min(11, f.bh * 0.3));
+        const over = (x - f.mid) * (x + (b.first ? -w : w) - f.mid) < 0; // never write across the middle bar
+        if (!over && (b.first ? x - w > f.a - 6 : x + w < f.b + 8)) g.fillText(label, x, b.y - Math.min(11, f.bh * 0.3));
       }
     }
     if (this.over) this.bead(this.over, 1.28);
