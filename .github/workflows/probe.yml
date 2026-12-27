@@ -8,4 +8,4 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (compatible; Lekka/1.0)"
-          for u in "https://www.nseindia.com/api/fiidiiTradeReact" "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv"; do echo "== $u"; curl -s -m 25 -A "$UA" -H "Accept: */*" -w '\n%{http_code}\n' "$u" | tail -c 600; done
+          for u in "https://www.nseindia.com/api/fiidiiTradeReact" "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv"; do echo "== $u"; curl -sL -m 25 -A "$UA" -H "Accept: */*" -w '\n%{http_code}\n' "$u" | tail -c 600; done
