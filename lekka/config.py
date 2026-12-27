@@ -12,6 +12,8 @@ PRICE_SOURCE = os.getenv("LEKKA_PRICES", "auto")
 QUOTE_SECONDS = float(os.getenv("LEKKA_QUOTE_SECONDS", "15"))   # full price check, besides the live stream
 NEWS_SECONDS = float(os.getenv("LEKKA_NEWS_SECONDS", "60"))
 LEARN = os.getenv("LEKKA_LEARN", "1") == "1"                    # let the server retrain itself every day
+# When this server does not learn by itself, it takes the newest results from here (GitHub learns every day)
+RESULTS = os.getenv("LEKKA_RESULTS", "https://raw.githubusercontent.com/ramrapolu007/Lekka-Stocks/main/data/")
 EXAM_START = os.getenv("LEKKA_EXAM_START", "2021-01-01")
 GOOGLE_NEWS = os.getenv("LEKKA_GOOGLE_NEWS", "0") == "1"        # personal, non-commercial use only
 AI_KEY = os.getenv("ANTHROPIC_API_KEY", "")                     # optional: nicer answers in "Ask"

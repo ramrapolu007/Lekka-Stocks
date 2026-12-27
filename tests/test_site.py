@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from lekka import facts, history, learn, rag
 from lekka.news import News, make_item
-from lekka.server import app, check_prices, visits
+from lekka.server import app, check_prices, take_results, visits
 from lekka.state import State
 from lekka.universe import INDEX_OF, STOCKS
 from lekka.yahoo import Yahoo
@@ -79,6 +79,29 @@ def test_market_close_is_seen_even_with_an_older_time(site):
     st.set_quote("INFY.NS", {"price": 49.0, "pct": 0.5, "time": t - 30, "open": False})
     assert st.quotes["INFY.NS"]["open"] is False and st.quotes["INFY.NS"]["price"] == 50.0
     assert st.news_since(n)[1][0]["o"] is False
+
+
+async def test_takes_newer_results_from_github_and_ignores_old_or_broken_ones(site):
+    st, was = site.st, site.st.predictions
+    made, broken = {"at": "2020-01-01T00:00:00+00:00"}, {"yes": False}
+
+    def answer(req):
+        name = req.url.path.rsplit("/", 1)[1]
+        if name == "predictions.json":
+            return httpx.Response(200, json={**was, "made_at": made["at"]})
+        if name == "report.json" and broken["yes"]:
+            return httpx.Response(200, text="<html>oops")
+        return httpx.Response(200, content=(learn.config.DATA / name).read_bytes() if name != "profits.json" else b"{}")
+    http = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    assert await take_results(st, http) is False and st.predictions == was
+    made["at"], broken["yes"] = "2099-01-01T00:00:00+00:00", True
+    with pytest.raises(ValueError):
+        await take_results(st, http)
+    assert learn.load_json("predictions.json", {})["made_at"] == was["made_at"]
+    broken["yes"] = False
+    assert await take_results(st, http) is True and st.predictions["made_at"] == made["at"]
+    learn.save_json("predictions.json", was)
+    st.reload()
 
 
 async def test_yahoo_down_keeps_the_old_prices():

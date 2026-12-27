@@ -97,6 +97,30 @@ async def learn_daily(st: State):
     log.info("learning finished")
 
 
+async def take_results(st: State, http: httpx.AsyncClient) -> bool:
+    """Copy the results of GitHub's daily learning, if they are newer than ours."""
+    async def get(name):
+        r = await http.get(config.RESULTS + name, timeout=30, follow_redirects=True)
+        r.raise_for_status()
+        return r
+    fresh = await get("predictions.json")
+    made = dt.datetime.fromisoformat(fresh.json()["made_at"])
+    ours = st.predictions.get("made_at")
+    if ours and made <= dt.datetime.fromisoformat(ours):
+        return False
+    files = {n: (await get(n)) for n in ("report.json", "profits.json", "ledger.csv")}
+    for n in ("report.json", "profits.json"):
+        files[n].json()  # a broken download stops here, before any file is changed
+    for n, r in {**files, "predictions.json": fresh}.items():
+        tmp = config.DATA / (n + ".tmp")
+        tmp.write_bytes(r.content)
+        tmp.replace(config.DATA / n)
+    st.reload()
+    st.alerts.ready(st.predictions["made_at"], len(st.predictions["items"]))
+    log.info("new results taken from GitHub")
+    return True
+
+
 @contextlib.asynccontextmanager
 async def life(app: FastAPI):
     st = app.state.st = getattr(app.state, "st", None) or State()
@@ -109,6 +133,8 @@ async def life(app: FastAPI):
                 forever("history", lambda: load_history(st), 3600)]
         if config.LEARN:
             jobs.append(forever("learning", lambda: learn_daily(st), 1800))
+        elif config.RESULTS:
+            jobs.append(forever("results", lambda: take_results(st, app.state.http), 1800))
     tasks = [asyncio.create_task(j) for j in jobs]
     yield
     for t in tasks:

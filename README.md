@@ -55,7 +55,7 @@ The bell at the top right shows a red number when something important happens. I
 
 ### Free live server on Render
 
-`render.yaml` sets up a free live server: on render.com choose **New → Blueprint** and pick this repository. The free plan goes to sleep after 15 minutes without visitors and needs about one minute to wake up. While somebody has the page open it stays awake and prices change every second. GitHub does the daily learning, and Render starts again with the new results after each commit.
+`render.yaml` sets up a free live server: on render.com choose **New → Blueprint** and pick this repository. The free plan goes to sleep after 15 minutes without visitors and needs about one minute to wake up. While somebody has the page open it stays awake and prices change every second. GitHub does the daily learning, and the server looks for new results every 30 minutes. To put new code online, press **Manual Deploy** on Render, or connect your GitHub account there so that it happens after each push.
 
 A bell can only ring while the server is awake.
 
