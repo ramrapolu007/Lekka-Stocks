@@ -117,12 +117,12 @@ const soon = () => { if (!queued) { queued = true; requestAnimationFrame(() => {
 /* ---------- status line ---------- */
 let linked = true;
 function drawStatus() {
-  const o = store.overview, st = $('#status'), dates = rowsOf().map((r) => r.date).sort(), last = dates.at(-1), anyOpen = o.live && (o.board.some((b) => b.open && b.place !== 'Crypto') || o.stocks.some((r) => r.open));
+  const o = store.overview, st = $('#status'), dates = rowsOf().map((r) => r.date).sort(), last = dates.at(-1), anyOpen = o.live && rowsOf().some((r) => r.open);
   let text;
   if (!o.live) text = `Saved copy. Prices from ${day(last)}.`;
   else if (!linked) text = 'Connection lost. Trying again…';
   else if (anyOpen) text = `Live. Last price ${o.price_at ? ago(o.price_at) : 'coming'}.`;
-  else text = `Markets are closed now. Prices from ${day(last)}.`;
+  else text = `${ui.market === 'IN' ? 'Indian' : 'American'} market is closed now. Prices from ${day(last)}.`;
   st.classList.toggle('on', Boolean(o.live && linked));
   if (st.dataset.t !== text) { st.dataset.t = text; st.replaceChildren(h('i', {}), h('span', {}, text)); }
 }

@@ -4,7 +4,7 @@ from email.utils import formatdate
 import httpx
 import pytest
 
-from lekka.news import News, companies_in, group_same_story, make_item, parse_feed
+from lekka.news import News, about_money, companies_in, group_same_story, make_item, parse_feed
 from lekka.tone import read_tone
 
 
@@ -25,6 +25,15 @@ def test_companies(title, want):
 ])
 def test_tone(title, tone):
     assert read_tone(title)["tone"] == tone
+
+
+@pytest.mark.parametrize("title,keep", [
+    ("How snacks are attempting a healthy makeover with a protein injection", False), ("Rail passengers urged to avoid Sunday travel", False),
+    ("I have a $4,000-a-month income and $146,000 in debt. How do I dig myself out?", False),
+    ("Wall Street stocks slip as oil jumps", True), ("Apple delays new phone", True), ("Fed minutes in focus", True)])
+def test_general_papers_only_give_money_news(title, keep):
+    assert about_money(make_item(title, "https://a/1", "The Guardian", "Newspaper", time.time())) is keep
+    assert about_money(make_item(title, "https://a/1", "Mint", "Newspaper", time.time())) is True
 
 
 def rss(items):
@@ -55,7 +64,7 @@ async def test_one_broken_newspaper_does_not_stop_the_rest():
             return httpx.Response(500)
         if "economictimes" in req.url.host:
             return httpx.Response(200, text="<html>not a feed</html>")
-        return httpx.Response(200, content=rss([(f"Story from {req.url.host} {req.url.path}", f"https://{req.url.host}/1{req.url.path}", time.time())]))
+        return httpx.Response(200, content=rss([(f"Stock market story from {req.url.host} {req.url.path}", f"https://{req.url.host}/1{req.url.path}", time.time())]))
     n = News(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
     assert await n.refresh() > 5
     assert n.health["Mint"]["ok"] is False and n.health["Economic Times"]["ok"] is False and n.health["BBC"]["ok"] is True

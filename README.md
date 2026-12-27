@@ -65,7 +65,7 @@ A bell can only ring while the server is awake.
 |---|---|---|
 | Prices | Yahoo Finance's public pages and live stream (`yfinance`) | Free, no key, India, America, crypto, gold and world markets in one place |
 | Backup prices | Free NSE and US day files on GitHub | Learning still works on days when Yahoo does not answer |
-| News | RSS feeds of 17 newspapers, TV channels and websites | RSS is what newspapers publish for this purpose. We keep only headline, time and link |
+| News | RSS feeds of 15 newspapers, TV channels and websites | RSS is what newspapers publish for this purpose. We keep only headline, time and link |
 | Good or bad news (NLP) | A money-news word reader in `tone.py` | Fast, and it can show which words made it decide |
 | Server | FastAPI with server-sent events | One open line per visitor, only changed prices are sent, browsers reconnect by themselves |
 | Learning | scikit-learn: logistic regression, gradient boosted trees, a neural network, and two simple rules | Different kinds of helpers make different mistakes. Runs on a free GitHub computer with no graphics card |

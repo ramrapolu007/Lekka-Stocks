@@ -32,7 +32,6 @@ FEEDS = [
     ("Business Standard Companies", "Newspaper", "https://www.business-standard.com/rss/companies-101.rss"),
     ("Business Standard Economy", "Newspaper", "https://www.business-standard.com/rss/economy-102.rss"),
     ("The Hindu BusinessLine", "Newspaper", "https://www.thehindubusinessline.com/markets/feeder/default.rss"),
-    ("Financial Express", "Newspaper", "https://www.financialexpress.com/market/feed/"),
     ("CNBC TV18", "TV channel", "https://www.cnbctv18.com/commonfeeds/v1/cne/rss/market.xml"),
     ("NDTV Profit", "TV channel", "https://feeds.feedburner.com/ndtvprofit-latest"),
     ("Moneycontrol", "Website", "https://www.moneycontrol.com/rss/marketreports.xml"),
@@ -42,13 +41,19 @@ FEEDS = [
     ("New York Times", "Newspaper", "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml"),
     ("MarketWatch", "Website", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
     ("Investing.com", "Website", "https://www.investing.com/rss/news_25.rss"),
-    ("Yahoo Finance", "Website", "https://finance.yahoo.com/news/rssindex"),
 ]
 if config.GOOGLE_NEWS:  # its rules allow personal, non-commercial use only, so it is off by default
     FEEDS.append(("Google News", "Collection",
                   "https://news.google.com/rss/search?q=nifty+OR+sensex+OR+%22stock+market%22+when:1h&hl=en-IN&gl=IN&ceid=IN:en"))
 
 KEEP_DAYS = 4
+# These papers mix money news with everything else. From them we keep only stories about markets, money or our companies.
+GENERAL = {"BBC", "The Guardian", "New York Times", "MarketWatch", "NDTV Profit", "Moneycontrol", "Investing.com", "CNBC", "CNBC TV18"}
+MONEY = re.compile(
+    r"\b(stocks?|shares?|markets?|sensex|nifty|nasdaq|dow|ftse|nikkei|s&p|index|indices|ipo|sebi|rbi|fed|ecb|invest\w*|trad(?:e|ers?|ing)|rall(?:y|ies)|"
+    r"bonds?|yields?|rupee|dollar|gold|silver|oil|crude|opec|bitcoin|crypto\w*|inflation|gdp|econom\w*|rate (?:cuts?|hikes?)|interest rates?|tariffs?|"
+    r"profits?|earnings|revenue|sales|dividend|buyback|merger|acqui\w+|takeover|stake|banks?|funds?|fii|dii|crore|billion|budget|exports?|imports?)\b", re.I)
+PERSONAL = re.compile(r"\b(my (?:husband|wife|mother|father|son|daughter|sister|brother|parents?|partner|ex)|i'm|i am|i have|i work|should i|do i|am i)\b", re.I)
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 STOP = set("the a an of to in on for and or as at by with from is are be after over amid says say its it this that "
            "will how why what who new india indian stock stocks share shares market markets today live updates".split())
@@ -98,6 +103,13 @@ def companies_in(text: str) -> list[str]:
     return list(dict.fromkeys(s for _, s in sorted(out)))[:5]
 
 
+def about_money(item: dict) -> bool:
+    if item["source"] not in GENERAL:
+        return True
+    t = item["title"].replace("’", "'")
+    return not PERSONAL.search(t) and bool(item["symbols"] or MONEY.search(t))
+
+
 def key_words(title: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]{3,}", title.lower()) if w not in STOP}
 
@@ -126,7 +138,9 @@ def parse_feed(raw: bytes | str, source: str, kind: str, now: float | None = Non
         # some Indian feeds print Indian time but call it GMT; a story cannot come from the future
         if when > now + 300:
             when = when - 19800 if when - 19800 <= now else now
-        out.append(make_item(title, link, name, kind, when))
+        item = make_item(title, link, name, kind, when)
+        if about_money(item):
+            out.append(item)
     return out
 
 

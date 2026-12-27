@@ -94,7 +94,8 @@ def stock_row(symbol: str, closes: pd.Series, quote: dict | None, guess: dict | 
            "currency": currency_of(symbol, quote), "price": round(price, 4), "date": when, **ch,
            "high": round(hi, 2), "low": round(lo, 2), "swing": round(float(daily), 2),
            "spark": [round(float(x), 2) for x in closes.iloc[-30:]],
-           "profit": None if not pr else {"state": pr["state"], "pct": pr["pct"], "now": pr["now"]}, "mood": mood}
+           "profit": None if not pr else {"state": pr["state"], "pct": pr["pct"], "now": pr["now"]}, "mood": mood,
+           "open": bool((quote or {}).get("open"))}
     if guess:
         row["guess"] = {k: guess[k] for k in ("date", "price", "low", "high", "lean", "strength")}
     return row

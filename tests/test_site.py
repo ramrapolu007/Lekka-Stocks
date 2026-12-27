@@ -72,6 +72,15 @@ def test_newest_price_wins_and_only_changes_are_sent(site):
     assert row["price"] == 3000.0 and row["day"] == 1.5
 
 
+def test_market_close_is_seen_even_with_an_older_time(site):
+    st, t = site.st, int(time.time()) + 900
+    st.set_quote("INFY.NS", {"price": 50.0, "pct": 1, "time": t, "open": True})
+    n = st.count
+    st.set_quote("INFY.NS", {"price": 49.0, "pct": 0.5, "time": t - 30, "open": False})
+    assert st.quotes["INFY.NS"]["open"] is False and st.quotes["INFY.NS"]["price"] == 50.0
+    assert st.news_since(n)[1][0]["o"] is False
+
+
 async def test_yahoo_down_keeps_the_old_prices():
     fake = FakeYahoo()
     st = State(Yahoo(httpx.AsyncClient(transport=httpx.MockTransport(fake)), tries=1))

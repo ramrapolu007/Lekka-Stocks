@@ -49,6 +49,10 @@ class State:
     def set_quote(self, s: str, q: dict) -> bool:
         old = self.quotes.get(s)
         if old and (q.get("time") or 0) < (old.get("time") or 0):
+            if q.get("open") is False and old.get("open"):  # but "the market has closed" is always news
+                self.quotes[s] = {**old, "open": False}
+                self.count += 1
+                self.changed[s] = self.count
             return False  # an older price must never replace a newer one
         new = {**(old or {}), **{k: v for k, v in q.items() if v is not None}}
         self.last_price_at = time.time()
