@@ -16,6 +16,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.datastructures import MutableHeaders
 
 from . import config, history
 from .state import State
@@ -60,6 +61,8 @@ async def live_stream(st: State):
         if s in FOLLOW and m.get("price"):
             st.set_quote(s, {"price": round(float(m["price"]), 4), "pct": m.get("change_percent"),
                              "time": int(m.get("time") or time.time() * 1000) // 1000,
+                             "chg": m.get("change"), "day_open": m.get("open_price") or None, "day_high": m.get("day_high") or None,
+                             "day_low": m.get("day_low") or None, "volume": int(m.get("day_volume") or 0) or None,
                              # 1 = normal trading hours. Anything else: the full price check decides.
                              "open": True if m.get("market_hours") == 1 else None})
     ws = yf.AsyncWebSocket(verbose=False)
@@ -154,7 +157,9 @@ def slow_down(request: Request, per_minute: int):
     """A simple limit so one visitor cannot overload the site."""
     if len(visits) > 5000:
         visits.clear()
-    q, now = visits[f"{request.client.host if request.client else '?'}:{per_minute}"], time.time()
+    # behind Render every visitor has the address of Render's proxy; this header has the real one
+    who = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    q, now = visits[f"{who}:{per_minute}"], time.time()
     while q and q[0] < now - 60:
         q.popleft()
     if len(q) >= per_minute:
@@ -162,17 +167,26 @@ def slow_down(request: Request, per_minute: int):
     q.append(now)
 
 
-@app.middleware("http")
-async def safe_headers(request: Request, call_next):
-    r = await call_next(request)
-    r.headers["X-Content-Type-Options"] = "nosniff"
-    r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    r.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-        "font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'")
-    if request.url.path.startswith("/api/"):
-        r.headers["Cache-Control"] = "no-store"
-    return r
+class SafeHeaders:
+    """Adds safety headers. Written without BaseHTTPMiddleware, which logs an error each time a visitor closes the live stream."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def with_headers(message):
+            if message["type"] == "http.response.start":
+                h = MutableHeaders(scope=message)
+                h["X-Content-Type-Options"] = "nosniff"
+                h["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                h["Content-Security-Policy"] = (
+                    "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                    "font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'")
+                h["Cache-Control"] = "no-store" if scope["path"].startswith("/api/") else "no-cache"  # no-cache: ask first, so a new design shows at once
+            await send(message)
+        await self.app(scope, receive, with_headers if scope["type"] == "http" else send)
+
+
+app.add_middleware(SafeHeaders)
 
 
 @app.get("/api/overview.json")
@@ -216,6 +230,31 @@ async def stock(symbol: str, request: Request):
     if d is None:
         raise HTTPException(404, "No prices found for this company.")
     return JSONResponse(d)
+
+
+@app.get("/api/today/{symbol}.json")
+async def today(symbol: str, request: Request):
+    if not SYMBOL.match(symbol):
+        raise HTTPException(400, "This is not a company code.")
+    slow_down(request, 60)
+    try:
+        d = await request.app.state.st.today(symbol)
+    except ConnectionError:
+        raise HTTPException(503, "The price website did not answer. Try again in one minute.") from None
+    if d is None:
+        raise HTTPException(404, "No prices for the last trading day.")
+    return JSONResponse(d)
+
+
+@app.get("/api/quotes")
+async def quotes(s: str, request: Request):
+    """Live prices for companies outside our list, for example in the search box."""
+    slow_down(request, 61)
+    want = [x for x in s.split(",")[:12] if SYMBOL.match(x)]
+    try:
+        return JSONResponse(await request.app.state.st.live_quotes(want))
+    except ConnectionError:
+        raise HTTPException(503, "The price website did not answer. Try again in one minute.") from None
 
 
 @app.get("/api/search")

@@ -3,7 +3,9 @@
 //  * plain files   -> a saved copy (GitHub Pages)
 import { pct, money } from './util.js';
 
-export const store = { overview: null, news: null, report: null, rows: new Map() };
+export const store = { overview: null, news: null, report: null, rows: new Map(), extra: new Map() };
+// The newest price of anything: a company, an index, or a company somebody just searched for.
+export const quote = (sym) => store.rows.get(sym) ?? store.board?.get(sym) ?? store.extra.get(sym);
 const listeners = {};
 export const on = (name, fn) => (listeners[name] ??= []).push(fn);
 const tell = (name, x) => (listeners[name] || []).forEach((f) => f(x));
@@ -24,14 +26,32 @@ export async function loadOverview() {
   const o = await get('overview.json');
   store.overview = o;
   store.rows = new Map(o.stocks.map((r) => [r.symbol, r]));
+  store.board = new Map(o.board.map((b) => [b.symbol, Object.assign(b, { currency: '' })]));
   tell('overview', o);
   return o;
 }
 export const loadNews = async () => { store.news = await get('news.json'); tell('news', store.news); return store.news; };
 export const loadNifty = () => get('nifty.json');
+export const loadToday = (sym) => get(`today/${encodeURIComponent(sym)}.json`);
 export const loadAlerts = () => get('alerts.json');
 export const loadReport = async () => { store.report = await get('report.json'); return store.report; };
 export const loadStock = (sym) => get(`stock/${encodeURIComponent(sym)}.json`);
+
+function put(r, q) {
+  Object.assign(r, { price: q.p, day: q.d, open: q.o, time: q.t, chg: q.c ?? r.chg, day_open: q.op ?? r.day_open, day_high: q.h ?? r.day_high, day_low: q.l ?? r.day_low, volume: q.v ?? r.volume });
+  if (r.high && q.p > r.high) r.high = q.p;
+  if (r.low && q.p < r.low) r.low = q.p;
+}
+// Companies outside our list are not in the live stream, so their prices are asked for.
+export async function askPrices(symbols) {
+  const want = symbols.filter((x) => !store.rows.has(x) && !store.board.has(x)).slice(0, 12);
+  if (!want.length || !store.overview.live) return;
+  const r = await fetch(`api/quotes?s=${want.map(encodeURIComponent).join(',')}`);
+  if (!r.ok) return;
+  const got = await r.json();
+  for (const q of got) { const x = store.extra.get(q.s) ?? { symbol: q.s, currency: q.cur }; put(x, q); store.extra.set(q.s, x); }
+  tell('prices', got);
+}
 
 export function goLive() {
   if (!store.overview?.live || !window.EventSource) return;
@@ -39,10 +59,8 @@ export function goLive() {
   es.addEventListener('prices', (e) => {
     const changed = JSON.parse(e.data);
     for (const q of changed) {
-      const r = store.rows.get(q.s);
-      if (r) { r.price = q.p; r.day = q.d; r.open = q.o; }
-      const b = store.overview.board.find((x) => x.symbol === q.s);
-      if (b) { b.price = q.p; b.day = q.d; b.open = q.o; b.time = q.t; }
+      const r = quote(q.s);
+      if (r) put(r, q);
     }
     store.overview.price_at = Math.floor(Date.now() / 1000);
     tell('prices', changed);

@@ -26,11 +26,21 @@ export function s(tag, props = {}, ...kids) {
 const SIGN = { INR: '₹', USD: '$', GBP: '£', EUR: '€', JPY: '¥' };
 export function money(x, cur = 'INR') {
   if (x == null || !isFinite(x)) return 'not known';
-  if (cur === '') return Math.round(x).toLocaleString('en-IN'); // points of an index, not money
+  if (cur === '') return num(x); // points of an index, not money
   const a = Math.abs(x), big = cur === 'INR' ? 1000 : 10000;
   const t = a.toLocaleString(cur === 'INR' ? 'en-IN' : 'en-US',
     a >= big ? { maximumFractionDigits: 0 } : { minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2 });
   return (x < 0 ? '-' : '') + (SIGN[cur] ? SIGN[cur] + t : `${t} ${cur}`);
+}
+// A plain number for tables and price lists: always two digits after the point, so columns line up.
+export const num = (x, cur = 'INR') => (x == null || !isFinite(x) ? '–' : x.toLocaleString(cur === 'USD' ? 'en-US' : 'en-IN', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(x) < 1 ? 4 : 2 }));
+export const signed = (x, cur) => (x == null ? '–' : `${x > 0.004 ? '+' : x < -0.004 ? '−' : ''}${Math.abs(x).toLocaleString(cur === 'USD' ? 'en-US' : 'en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+export const cash = (x, cur) => (SIGN[cur] ? SIGN[cur] + num(x, cur) : `${num(x, cur)}${cur ? ` ${cur}` : ''}`); // the exact price, ₹1,228.80
+export function count(v, cur = 'INR') { // 12,34,567 -> 12.35 lakh, 12345678 -> 1.23 crore or 12.3 million
+  if (!v) return '–';
+  const [a, b, c] = cur === 'USD' ? [[1e9, 'bn'], [1e6, 'mn'], [1e3, 'k']] : [[1e7, 'crore'], [1e5, 'lakh'], [1e3, 'k']];
+  const u = v >= a[0] ? a : v >= b[0] ? b : c, n = v / u[0];
+  return `${n.toLocaleString('en-IN', { maximumFractionDigits: n < 10 ? 2 : n < 100 ? 1 : 0 })} ${u[1]}`;
 }
 export const pct = (v, d = 1) => {
   if (v == null) return '–';

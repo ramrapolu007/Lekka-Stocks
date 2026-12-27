@@ -2,7 +2,7 @@
 
 Prices change every second; most changes mean nothing. The bell rings only when:
 * a company moves 3% or more in a day (again at 5%, 8% and 12%),
-* a whole market moves 1% or more, crypto 4%, gold and oil 2%, the rupee 0.5%,
+* a whole market moves 1% or more (one kind of business 2%), crypto 4%, gold and oil 2%, the rupee 0.5%,
 * a price leaves the range the computer expected,
 * there is strong news about a company we follow or about the whole market, or three papers carry the same story,
 * new guesses are ready.
@@ -20,7 +20,8 @@ from .facts import currency_of, money
 from .universe import BOARD, STOCKS
 
 PLACE = {s: (n, p) for s, n, p in BOARD}
-LEVELS = {"company": (3, 5, 8, 12), "market": (1, 2, 3, 5), "Crypto": (4, 7, 10, 15), "World": (2, 4, 6, 10), "Money": (0.5, 1, 2, 3)}
+LEVELS = {"company": (3, 5, 8, 12), "market": (1, 2, 3, 5), "Crypto": (4, 7, 10, 15), "World": (2, 4, 6, 10), "Money": (0.5, 1, 2, 3),
+          "Sector": (2, 3, 5, 8), "Fear": (15, 25, 40, 60)}
 WHOLE = re.compile(r"\b(Sensex|Nifty|D-Street|Dalal Street|Wall Street|stock markets?|stocks|RBI|Fed|rate cuts?|rate hikes?|tariffs?|crude|budget)\b", re.I)
 KEEP = 60
 

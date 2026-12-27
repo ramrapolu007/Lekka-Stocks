@@ -41,6 +41,8 @@ def big_money(x: float, currency: str) -> str:
 
 
 def currency_of(symbol: str, quote: dict | None) -> str:
+    if symbol.startswith("^") or (quote or {}).get("kind") == "INDEX":
+        return ""  # points of an index, not money
     return (quote or {}).get("currency") or ("INR" if market_of(symbol) == "IN" else "USD")
 
 
@@ -71,19 +73,20 @@ def profit_state(p: dict | None) -> dict | None:
     return out
 
 
-def stock_row(symbol: str, closes: pd.Series, quote: dict | None, guess: dict | None,
+def stock_row(symbol: str, days: pd.DataFrame, quote: dict | None, guess: dict | None,
               profit: dict | None, mood: str | None = None) -> dict | None:
-    if closes is None or len(closes) < 2:
+    if days is None or len(days) < 2:
         return None
+    closes = days.close
     info = STOCKS.get(symbol, {})
     last_day = closes.index[-1]
     price, live_day, when = float(closes.iloc[-1]), False, str(last_day.date())
-    pct = None
+    pct, bar = None, {}
     if quote and quote.get("price"):
         qday = pd.Timestamp(dt.datetime.fromtimestamp(quote.get("time") or 0, dt.UTC).date())
         if qday >= last_day:
             price, live_day, when = quote["price"], qday > last_day, str(qday.date())
-            pct = quote.get("pct")
+            pct, bar = quote.get("pct"), quote
     ch = changes(closes, price, live_day)
     if pct is not None:
         ch["day"] = round(pct, 2)
@@ -91,13 +94,23 @@ def stock_row(symbol: str, closes: pd.Series, quote: dict | None, guess: dict | 
     hi, lo = max(float(year.max()), price), min(float(year.min()), price)
     daily = closes.pct_change().iloc[-63:].abs().mean() * 100
     pr = profit_state(profit)
+    full = days.iloc[-1]  # open, high, low and volume of the finished day, when the live price does not bring them
+    last = {} if live_day else {f"day_{k}": float(full[k]) for k in ("open", "high", "low") if k in days} | (
+        {"volume": float(full["volume"])} if "volume" in days else {})
+    today = {k: bar.get(k) or last.get(k) or None for k in ("day_open", "day_high", "day_low", "volume")}
+    if bar.get("high52") and bar.get("low52"):  # highest and lowest during the day, as the exchanges count it
+        hi, lo = max(bar["high52"], price), min(bar["low52"], price)
+    change = bar.get("chg")
+    if change is None:
+        change = price - price / (1 + (ch["day"] or 0) / 100)
     row = {"symbol": symbol, "name": info.get("name") or (quote or {}).get("name") or symbol,
            "group": info.get("group", ""), "market": info.get("market") or market_of(symbol),
            "currency": currency_of(symbol, quote), "price": round(price, 4), "date": when, **ch,
            "high": round(hi, 2), "low": round(lo, 2), "swing": round(float(daily), 2),
            "spark": [round(float(x), 2) for x in closes.iloc[-30:]],
            "profit": None if not pr else {"state": pr["state"], "pct": pr["pct"], "now": pr["now"]}, "mood": mood,
-           "nifty": bool(info.get("nifty")), "open": bool((quote or {}).get("open"))}
+           "nifty": bool(info.get("nifty")), "open": bool((quote or {}).get("open")),
+           "chg": round(change, 4), **{k: None if v is None else round(v, 2) for k, v in today.items()}}
     if guess:
         row["guess"] = {k: guess[k] for k in ("date", "price", "low", "high", "lean", "strength")}
     return row
@@ -191,7 +204,8 @@ def board_rows(quotes: dict[str, dict]) -> list[dict]:
         q = quotes.get(s)
         if q:
             out.append({"symbol": s, "name": n, "place": place, "price": q["price"], "day": round(q.get("pct") or 0, 2),
-                        "time": q.get("time"), "open": bool(q.get("open"))})
+                        "time": q.get("time"), "open": bool(q.get("open")), "chg": round(q.get("chg") if q.get("chg") is not None else q["price"] - q["price"] / (1 + (q.get("pct") or 0) / 100), 4),
+                        "day_high": q.get("day_high"), "day_low": q.get("day_low")})
     return out
 
 

@@ -78,6 +78,31 @@ def test_newest_price_wins_and_only_changes_are_sent(site):
     assert row["price"] == 3000.0 and row["day"] == 1.5
 
 
+def test_a_new_day_forgets_yesterdays_high_and_low(site):
+    st, t = site.st, int(time.time()) + 2000
+    st.set_quote("WIPRO.NS", {"price": 100.0, "pct": 2.0, "time": t, "day_open": 98.0, "day_high": 101.0, "day_low": 97.0, "volume": 5000})
+    st.set_quote("WIPRO.NS", {"price": 103.0, "pct": 5.0, "time": t + 1})
+    q = st.quotes["WIPRO.NS"]
+    assert q["day_high"] == 103.0 and q["day_low"] == 97.0 and q["volume"] == 5000 and round(q["chg"], 2) == 4.90
+    st.set_quote("WIPRO.NS", {"price": 90.0, "pct": -1.0, "time": t + 86400})
+    q = st.quotes["WIPRO.NS"]
+    assert not {"day_open", "day_high", "day_low", "volume"} & set(q) and q["chg"] < 0
+
+
+def test_live_price_of_any_company_and_the_line_of_today(site):
+    visits.clear()
+    a = site.get("/api/quotes?s=ZOHO.NS,TCS.NS,<bad>").json()
+    assert {x["s"] for x in a} == {"ZOHO.NS", "TCS.NS"} and a[0]["p"] == 1228.8 and a[0]["cur"] == "INR"
+    n = site.fake.calls
+    site.get("/api/quotes?s=ZOHO.NS")
+    assert site.fake.calls == n  # asked a moment ago, so Yahoo is left alone
+    d = site.get("/api/today/^NSEI.json").json()
+    assert len(d["times"]) == len(d["closes"]) and d["start"] <= d["times"][0] and d["times"][-1] <= d["end"] and d["prev"] > 0
+    assert site.get("/api/today/NOPE.json").status_code == 404
+    row = site.get("/api/overview.json").json()["stocks"][0]
+    assert row["day_low"] <= row["price"] <= row["day_high"] and row["volume"] > 0
+
+
 def test_market_close_is_seen_even_with_an_older_time(site):
     st, t = site.st, int(time.time()) + 900
     st.set_quote("INFY.NS", {"price": 50.0, "pct": 1, "time": t, "open": True})

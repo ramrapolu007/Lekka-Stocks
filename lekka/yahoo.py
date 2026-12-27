@@ -12,7 +12,7 @@ import pandas as pd
 
 log = logging.getLogger("lekka.yahoo")
 HOSTS = ("https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com")
-SYMBOL = re.compile(r"^[A-Za-z0-9^][A-Za-z0-9.\-=&^]{0,19}$")
+SYMBOL = re.compile(r"^[A-Za-z0-9^][A-Za-z0-9._\-=&^]{0,19}$")
 
 
 class Yahoo:
@@ -107,11 +107,13 @@ def read_meta(m: dict) -> dict | None:
     pct = m.get("regularMarketChangePercent")
     if pct is None and prev:
         pct = (price / prev - 1) * 100
+    chg = m.get("fulldayChange") if m.get("fulldayPrice") == price else None
     now, reg = time.time(), (m.get("currentTradingPeriod") or {}).get("regular") or {}
     t = m.get("regularMarketTime") or 0
     # Open = inside trading hours AND a trade happened lately (this handles holidays too)
     is_open = bool(reg) and reg.get("start", 0) <= now <= reg.get("end", 0) and now - t < 3600
-    return {"price": price, "pct": pct or 0.0, "time": t, "open": is_open,
+    return {"price": price, "pct": pct or 0.0, "time": t, "open": is_open, "chg": chg,
+            "day_high": m.get("regularMarketDayHigh"), "day_low": m.get("regularMarketDayLow"), "volume": m.get("regularMarketVolume") or None,
             "currency": m.get("currency") or "", "name": m.get("longName") or m.get("shortName") or "",
             "high52": m.get("fiftyTwoWeekHigh"), "low52": m.get("fiftyTwoWeekLow"),
             "kind": m.get("instrumentType") or ""}

@@ -2,7 +2,7 @@
 // Right of the bar = up, left of the bar = down. Beads slide when prices change.
 import { calm, clamp } from './util.js';
 
-const C = { up: '#0b6e43', down: '#c81e2b', flat: '#8a7490', sun: '#ffc629', ink: '#2a1033' };
+const C = { up: '#0a7544', down: '#c81e2b', flat: '#8a7490', sun: '#ffc629', ink: '#2a1033' };
 
 // Keep beads in order and never on top of each other, moving each as little as possible.
 export function spread(targets, gap, lo, hi) {
@@ -54,7 +54,7 @@ export class Abacus {
       this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
     }
     this.dpr = dpr; this.w = r.width;
-    const small = r.width < 760, pad = small ? 12 : Math.max(24, (r.width - 1320) / 2);
+    const small = r.width < 760, pad = small ? 12 : 20;
     const f = this.f = { x0: pad + this.box.left * r.width, x1: r.width - pad - this.box.right * r.width, y0: this.box.top * r.height, y1: this.box.bottom * r.height, t: small ? 9 : 14, small };
     f.lab = small ? 0 : Math.min(210, (f.x1 - f.x0) * 0.2);
     f.a = f.x0 + f.t + f.lab + 14; f.b = f.x1 - f.t - 14; f.foot = small ? 20 : 26;

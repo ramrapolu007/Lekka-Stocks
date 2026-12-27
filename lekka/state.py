@@ -13,10 +13,17 @@ from . import config, facts, flows, history, learn, model, rag
 from .alerts import Alerts
 from .features import panel
 from .news import News
-from .universe import INDEX_OF, STOCKS, market_of
+from .universe import BOARD, INDEX_OF, STOCKS, market_of
 from .yahoo import SYMBOL, Yahoo
 
 log = logging.getLogger("lekka.state")
+PLACE = {s for s, *_ in BOARD}
+FOLLOWED = PLACE | set(STOCKS)
+DAY_ONLY = ("day_open", "day_high", "day_low", "volume")
+
+
+def _day(q: dict) -> int:
+    return int(q.get("time") or 0) // 86400  # Indian and American trading hours both stay inside one UTC day
 
 
 class State:
@@ -30,6 +37,8 @@ class State:
         self.alerts = Alerts()
         self.extra: dict[str, tuple[float, pd.DataFrame]] = {}  # searched companies outside our list
         self.library: tuple[tuple, rag.Library] | None = None
+        self.asked: dict[str, float] = {}   # when we last asked for the price of a company outside our list
+        self.days: dict[str, tuple[float, dict]] = {}
         self.reload()
 
     def reload(self):
@@ -55,7 +64,14 @@ class State:
                 self.count += 1
                 self.changed[s] = self.count
             return False  # an older price must never replace a newer one
+        if old and _day(q) != _day(old):  # a new trading day: yesterday's open, high, low and volume are over
+            old = {k: v for k, v in old.items() if k not in DAY_ONLY}
         new = {**(old or {}), **{k: v for k, v in q.items() if v is not None}}
+        if q.get("chg") is None:
+            new["chg"] = new["price"] - new["price"] / (1 + (new.get("pct") or 0) / 100)
+        for k, better in (("day_high", max), ("day_low", min)):
+            if new.get(k):
+                new[k] = better(new[k], new["price"])
         self.last_price_at = time.time()
         if old and old.get("price") == new["price"] and old.get("open") == new.get("open"):
             self.quotes[s] = new
@@ -71,8 +87,47 @@ class State:
         for s, c in self.changed.items():
             if c > n:
                 q = self.quotes[s]
-                out.append({"s": s, "p": q["price"], "d": round(q.get("pct") or 0, 2), "t": q.get("time"), "o": bool(q.get("open"))})
+                out.append(self.small(s, q))
         return self.count, out
+
+    @staticmethod
+    def small(s: str, q: dict) -> dict:
+        """One price for the browser, with short names because it is sent every second."""
+        out = {"s": s, "p": q["price"], "d": round(q.get("pct") or 0, 2), "t": q.get("time"), "o": bool(q.get("open")),
+               "c": q.get("chg"), "op": q.get("day_open"), "h": q.get("day_high"), "l": q.get("day_low"), "v": q.get("volume")}
+        return {k: round(v, 4) if isinstance(v, float) else v for k, v in out.items() if v is not None}
+
+    async def live_quotes(self, symbols: list[str]) -> list[dict]:
+        """Newest price of any company in the world. Asks Yahoo again only when ours is more than 5 seconds old."""
+        now = time.time()
+        old = [s for s in symbols if s not in FOLLOWED and now - self.asked.get(s, 0) > 5]
+        if old:
+            self.asked.update(dict.fromkeys(old, now))
+            if len(self.asked) > 1000:
+                self.asked = dict(list(self.asked.items())[-300:])
+            for s, q in (await self.yahoo.quotes(old)).items():
+                self.set_quote(s, q)
+        return [{**self.small(s, self.quotes[s]), "cur": "" if s in PLACE else facts.currency_of(s, self.quotes[s])}
+                for s in symbols if s in self.quotes]
+
+    async def today(self, symbol: str) -> dict | None:
+        """The line of the last trading day, one point every 5 minutes."""
+        got = self.days.get(symbol)
+        if got and time.time() - got[0] < 45:
+            return got[1]
+        d, m = await self.yahoo.chart(symbol, "1d", "5m")
+        if d.empty:
+            return None
+        off, reg = m.get("gmtoffset") or 0, (m.get("currentTradingPeriod") or {}).get("regular") or {}
+        t = [int(x.timestamp()) - off for x in d.index]
+        start = reg.get("start") if reg.get("start", 0) <= t[0] < reg.get("end", 0) else t[0]
+        end = reg.get("end") if start == reg.get("start") else t[-1]
+        out = facts.nan_safe({"symbol": symbol, "times": t, "closes": [round(float(x), 4) for x in d.close], "zone": m.get("exchangeTimezoneName") or "UTC",
+                              "start": start, "end": max(end, t[-1]), "prev": m.get("previousClose") or m.get("chartPreviousClose")})
+        if len(self.days) > 100:
+            self.days.pop(min(self.days, key=lambda k: self.days[k][0]))
+        self.days[symbol] = (time.time(), out)
+        return out
 
     # ---- pages -------------------------------------------------------------
     def mood(self, symbol: str) -> str | None:
@@ -87,7 +142,7 @@ class State:
         for s in STOCKS:
             d = self.prices.get(s)
             if d is not None and not d.empty:
-                r = facts.stock_row(s, d.close, self.quotes.get(s), self.predictions["items"].get(s), self.profits.get(s), self.mood(s))
+                r = facts.stock_row(s, d, self.quotes.get(s), self.predictions["items"].get(s), self.profits.get(s), self.mood(s))
                 if r:
                     out.append(r)
         return out
@@ -105,9 +160,9 @@ class State:
         d, q = self.prices.get("^NSEI"), self.quotes.get("^NSEI")
         out = {"flows": self.flows[:30], "flows_say": flows.say(self.flows), "flows_from": flows.PAGE, "index": None}
         if d is not None and len(d) > 1:
-            r = facts.stock_row("^NSEI", d.close, q, None, None)
+            r = facts.stock_row("^NSEI", d, q, None, None)
             x = facts.stock_detail(r, d.close, None, None, [], [], None)
-            keep = ("price", "date", "day", "week", "month", "year", "high", "low", "days", "closes")
+            keep = ("price", "date", "day", "week", "month", "year", "high", "low", "days", "closes", "chg", "day_open", "day_high", "day_low", "symbol")
             out["index"] = {"name": "Nifty 50", "currency": "", **{k: x[k] for k in keep}}
         return facts.nan_safe(out)
 
@@ -171,7 +226,7 @@ class State:
         if g is None:
             g = await asyncio.to_thread(self.guess_other, symbol, d)
         pr = self.profits.get(symbol)
-        row = facts.stock_row(symbol, d.close, self.quotes.get(symbol), g, pr, self.mood(symbol))
+        row = facts.stock_row(symbol, d, self.quotes.get(symbol), g, pr, self.mood(symbol))
         return facts.nan_safe(facts.stock_detail(row, d.close, g, pr, self.news.about(symbol),
                                                  facts.past_guesses(self.ledger, symbol), self.report))
 

@@ -1,5 +1,5 @@
 // Line charts drawn as SVG at their real size, with a value under the finger or mouse.
-import { s, h, money, day, clamp } from './util.js';
+import { s, h, money, num, day, clamp } from './util.js';
 
 function ticks(lo, hi, n = 4) {
   const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= raw);
@@ -8,12 +8,58 @@ function ticks(lo, hi, n = 4) {
   return out;
 }
 
+// numbers beside the chart: no useless .00
+const axis = (v, step, cur) => { const sign = { INR: '₹', USD: '$', GBP: '£', EUR: '€' }[cur] ?? ''; return sign + v.toLocaleString(cur === 'USD' ? 'en-US' : 'en-IN', { maximumFractionDigits: step < 1 ? 2 : step % 1 ? 1 : 0 }); };
+
+// One trading day, from the first to the last minute the market is open. grow() adds the newest price.
+export function dayChart(box, d) {
+  const tip = h('div', { class: 'tip', hidden: true }), svg = s('svg', { class: 'chart', role: 'img', tabindex: '0' });
+  box.replaceChildren(svg, tip);
+  const T = [...d.times], Y = [...d.closes], clock = (t) => new Date(t * 1000).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: d.zone });
+  let at = 0, show = () => {};
+  const draw = () => {
+    const W = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight), H = W < 520 ? 260 : 320;
+    if (W < 50) return;
+    const m = { l: 2, r: 62, t: 14, b: 26 }, all = d.prev ? [...Y, d.prev] : Y, lo0 = Math.min(...all), hi0 = Math.max(...all), pad = (hi0 - lo0) * 0.07 || 1, lo = lo0 - pad, hi = hi0 + pad;
+    const end = Math.max(d.end, T.at(-1)), x = (t) => m.l + (t - d.start) / Math.max(1, end - d.start) * (W - m.l - m.r), y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+    const col = Y.at(-1) >= (d.prev ?? Y[0]) ? 'var(--leaf)' : 'var(--chilli)', tk = ticks(lo, hi), kids = [];
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.setAttribute('aria-label', `${d.name} on the last trading day: from ${num(Y[0])} to ${num(Y.at(-1))}.`);
+    for (const v of tk) kids.push(s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: 'grid' }), s('text', { x: W - m.r + 7, y: y(v) + 4, class: 'ax' }, axis(v, tk[1] - tk[0], d.currency)));
+    const n = W < 520 ? 3 : 6;
+    for (let i = 0; i <= n; i++) { const t = d.start + (end - d.start) * i / n; kids.push(s('text', { x: x(t), y: H - 6, class: 'ax', 'text-anchor': i === 0 ? 'start' : i === n ? 'end' : 'middle' }, clock(t))); }
+    const path = Y.map((v, i) => `${i ? 'L' : 'M'}${x(T[i]).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+    kids.push(s('path', { d: `${path}L${x(T.at(-1))} ${H - m.b}L${x(T[0])} ${H - m.b}Z`, fill: col, opacity: '.09' }), s('path', { d: path, fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    if (d.prev) kids.push(s('line', { x1: m.l, x2: W - m.r, y1: y(d.prev), y2: y(d.prev), class: 'base' }), s('text', { x: W - m.r - 4, y: y(d.prev) - 6, class: 'ax strong', 'text-anchor': 'end' }, 'Close of the day before'));
+    const line = s('line', { y1: m.t, y2: H - m.b, class: 'cross', visibility: 'hidden' }), dot = s('circle', { r: 4.5, fill: col, stroke: '#fff', 'stroke-width': 2, cx: x(T.at(-1)), cy: y(Y.at(-1)) });
+    svg.replaceChildren(...kids, line, dot);
+    const hide = () => { tip.hidden = true; line.setAttribute('visibility', 'hidden'); dot.setAttribute('cx', x(T.at(-1))); dot.setAttribute('cy', y(Y.at(-1))); };
+    show = (i) => {
+      at = clamp(i, 0, T.length - 1); const px = x(T[at]), py = y(Y[at]);
+      line.setAttribute('x1', px); line.setAttribute('x2', px); line.setAttribute('visibility', 'visible'); dot.setAttribute('cx', px); dot.setAttribute('cy', py);
+      tip.hidden = false; tip.replaceChildren(h('b', {}, money(Y[at], d.currency)), ` ${clock(T[at])}`); tip.style.left = `${clamp(px, 70, W - 70)}px`; tip.style.top = `${Math.max(0, py - 44)}px`;
+    };
+    if (!tip.hidden) show(at);
+    svg.onpointermove = (e) => { const t = d.start + (e.clientX - svg.getBoundingClientRect().left - m.l) / (W - m.l - m.r) * (end - d.start); let b = 0; while (b < T.length - 1 && T[b] < t) b++; show(b); };
+    svg.onpointerleave = hide; svg.onblur = hide;
+    svg.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show(at + (e.key === 'ArrowLeft' ? -1 : 1)); } };
+  };
+  const ro = new ResizeObserver(draw);
+  ro.observe(box);
+  return { stop: () => ro.disconnect(), grow(p, t) {
+    if (!t || t < T.at(-1) - 300) return true;
+    if (t > d.end + 1800) return false; // a new trading day has started: this line is over
+    if (t - T.at(-1) < 60) Y[Y.length - 1] = p; else { T.push(t); Y.push(p); }
+    draw();
+    return true;
+  } };
+}
+
 export function priceChart(box, d, months) {
   const tip = h('div', { class: 'tip', hidden: true });
   const svg = s('svg', { class: 'chart', role: 'img', tabindex: '0' });
   box.replaceChildren(svg, tip);
   const draw = () => {
-    const W = box.clientWidth, H = W < 520 ? 260 : 330;
+    const W = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight), H = W < 520 ? 260 : 320;
     if (!W) return;
     const last = d.days.at(-1), from = new Date(last); from.setMonth(from.getMonth() - months);
     const i0 = Math.max(0, d.days.findIndex((x) => new Date(x) >= from)), X = d.days.slice(i0), Y = d.closes.slice(i0);
@@ -25,7 +71,8 @@ export function priceChart(box, d, months) {
     svg.setAttribute('aria-label', `Price of ${d.name} from ${day(X[0])} to ${day(last)}: from ${money(Y[0], d.currency)} to ${money(Y.at(-1), d.currency)}.`);
     const path = Y.map((v, i) => `${i ? 'L' : 'M'}${x(X[i]).toFixed(1)} ${y(v).toFixed(1)}`).join('');
     const ex = x(X.at(-1)), fx = ex + future, kids = [];
-    for (const v of ticks(lo, hi)) kids.push(s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: 'grid' }), s('text', { x: W - m.r + 8, y: y(v) + 4, class: 'ax' }, money(v, d.currency)));
+    const tk = ticks(lo, hi);
+    for (const v of tk) kids.push(s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: 'grid' }), s('text', { x: W - m.r + 8, y: y(v) + 4, class: 'ax' }, axis(v, tk[1] - tk[0], d.currency)));
     if (g) {
       kids.push(s('path', { d: `M${ex} ${y(Y.at(-1))}L${fx} ${y(g.high)}V${y(g.low)}Z`, class: 'cone' }),
         s('text', { x: fx - 4, y: y(g.high) - 6, class: 'ax strong', 'text-anchor': 'end' }, 'Next 5 days'));

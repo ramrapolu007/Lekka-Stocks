@@ -40,6 +40,10 @@ After that, GitHub works by itself:
 
 If you also run Lekka on your own computer, it changes the same files in `data/`. Before `git pull`, run `git checkout data`. Or set `LEKKA_LEARN=0` on your computer and let GitHub do the learning.
 
+## Where the prices come from
+
+Prices of companies and indexes arrive through Yahoo's live stream and are sent to the browser every second (`/api/stream`). A full check of all prices runs every 15 seconds. Companies outside the list are asked for every 5 seconds while somebody looks at them (`/api/quotes`). The line of one day has a point every 5 minutes (`/api/today`), and new prices are added to it live. In the page, every price is made by `live()` in `web/js/app.js`, so all places change together.
+
 ## Nifty 50 and big money
 
 The website follows all companies of the Nifty 50 and Nifty Next 50 (the Nifty 100), plus big American companies. When NSE changes the list in March and September, change `lekka/universe.py`.
@@ -83,19 +87,18 @@ Optional: set `ANTHROPIC_API_KEY` and Claude writes the "Ask" answers, still onl
 
 ## How good are the guesses?
 
-Tested on 74 companies from January 2021 to December 2026. The model learned from the past, guessed the next 6 months, was checked, and moved on (walk-forward test). It never saw an answer before guessing.
+Tested on 138 companies from January 2021 to December 2026. The model learned from the past, guessed the next 6 months, was checked, and moved on (walk-forward test). It never saw an answer before guessing.
 
 | Question | Right | Compare with |
 |---|---|---|
-| Between which two prices will it be after 5 trading days? | **79.9%** (±1.0) | The goal is 80% |
-| Will it do better or worse than most other companies? (strongest 40% of guesses) | **52.2%** (±0.9) | A coin toss is 50% |
-| Will it go up or down? | 52.6% | Always saying "up" gives 53.4%, so Lekka does not show this guess |
+| Between which two prices will it be after 5 trading days? | **80.0%** (±0.9) | The goal is 80% |
+| Will it do better or worse than most other companies? (strongest 40% of guesses) | **51.3%** (±0.9) | A coin toss is 50% |
+| Will it go up or down? | 52.5% | Always saying "up" gives 53.2%, so Lekka does not show this guess |
 
 - The range is useful. It tells you how big a normal move is.
 - The lean is weak. After the cost of buying and selling, nobody should expect to earn from it.
-- Learning from mistakes helped the range: the average monthly miss from the goal went from 4.2 to 3.9 points. Moving the votes between helpers did not help the lean.
+- Learning from mistakes helped the range: the average monthly miss from the goal went from 3.9 to 3.6 points. Moving the votes between helpers did not help the lean.
 - We could only test companies that are big today. Companies that failed are missing, so real life may be a little harder.
-- Your numbers will be a little different, because the live version learns from more companies.
 
 `data/ledger.csv` is the real record. Every guess is written there before its 5 days are over and is never changed. Git keeps the date of each one.
 
